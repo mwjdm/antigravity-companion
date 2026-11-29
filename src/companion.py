@@ -215,6 +215,13 @@ def uninstall(args):
         if running() and (ROOT / 'restore-official-updates.json').exists():
             print('Antigravity 正在运行；配置暂保留。退出后再执行 uninstall --purge 完成清理。')
             return
+        # A dialog may still own the installation lock even after modules are disabled.
+        with (ROOT / 'update.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print('旧更新任务仍在退出；数据已保留。关闭更新对话后再运行 uninstall --purge。')
+                return
         # Only remove this tool's fixed user-local directory.
         if ROOT == Path.home() / 'Library/Application Support/Antigravity Companion':
             shutil.rmtree(ROOT)

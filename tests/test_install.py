@@ -16,3 +16,14 @@ class Install(Case):
     def test_uninstalled_instance_cannot_restart_queued_features(self):
         value = runtime.config(); value['installed'] = False; runtime.save_config(value)
         self.assertFalse(any(runtime.enabled(name) for name in value['features']))
+    def test_purge_keeps_files_while_an_installer_owns_the_lock(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import worker, update_check
+        marker = self.root / 'keep'; marker.write_text('keep')
+        output = StringIO()
+        with patch.object(companion, 'ROOT', self.root), patch.object(companion, 'AGENT', self.root / 'agent.plist'), patch.object(companion, 'launchctl'), patch.object(worker, 'restore_official_updates'), patch.object(update_check, 'running', return_value=False), patch.object(companion.fcntl, 'flock', side_effect=BlockingIOError), patch.object(companion.shutil, 'rmtree') as remove, redirect_stdout(output):
+            companion.uninstall(SimpleNamespace(purge=True))
+            remove.assert_not_called()
+        self.assertIn('旧更新任务', output.getvalue())
+        self.assertTrue(marker.exists())

@@ -1,0 +1,35 @@
+from support import Case
+from unittest.mock import patch
+import runtime
+import proxy_session as p
+
+class Proxy(Case):
+    def fixture(self):
+        return 'mode: rule\nsniffer:\n  override-destination: false\ntun:\n  enable: false\nproxy-groups:\n  - name: PROXY\nrules:\n  - MATCH,PROXY\n'
+    def test_overlay_has_three_apps_and_preserves_original(self):
+        original = self.fixture(); source = self.root / 'config.yaml'; session = self.root / 'session.yaml'; source.write_text(original)
+        with patch.object(p, 'CONFIG', source), patch.object(p, 'SESSION', session):
+            p.prepare()
+        self.assertEqual(source.read_text(), original)
+        for app in ['Gemini', 'Antigravity', 'ChatGPT']:
+            self.assertIn('PROCESS-NAME,' + app + ',PROXY', session.read_text())
+        self.assertEqual(session.stat().st_mode & 0o777, 0o600)
+    def test_chatgpt_alone_keeps_session_alive(self):
+        path = p.APP_EXECUTABLES[-1]
+        with patch.object(p.subprocess, 'check_output', return_value='42 ' + path + '\n'):
+            self.assertEqual(p.gemini_pids(), [42])
+    def test_explicit_group_must_exist(self):
+        value = runtime.config(); value['proxy_group'] = 'missing'; runtime.save_config(value)
+        with self.assertRaisesRegex(RuntimeError, '代理组不存在'):
+            p.select_group(self.fixture())
+    def test_proxy_disabled_never_touches_core(self):
+        value = runtime.config(); value['features']['proxy'] = False; runtime.save_config(value)
+        with patch.object(p, 'core_socket') as socket:
+            p.ensure(); socket.assert_not_called()
+    def test_user_config_change_is_preserved_on_restore(self):
+        state = self.root / 'state'; source = self.root / 'config'; source.write_text('user changed')
+        import json
+        item = {'id': 'session', 'socket': '/sock', 'config_hash': 'previous'}; state.write_text(json.dumps(item))
+        with patch.object(p, 'STATE', state), patch.object(p, 'CONFIG', source), patch.object(p, 'core_socket', return_value='/sock'), patch.object(p, 'api') as api, patch.object(p, 'log'):
+            p.restore(item); api.assert_not_called()
+        self.assertEqual(source.read_text(), 'user changed')

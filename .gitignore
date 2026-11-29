@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.log
+*.lock
+*.dmg
+*.zip
+*.asar
+*.app/
+*.noindex/
+config.json
+*-state.json
+prepared-update.json
+build/

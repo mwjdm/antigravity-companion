@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+COMPANION_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+exec "${COMPANION_PYTHON:-python3}" "$COMPANION_DIR/src/companion.py" "$@"

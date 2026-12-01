@@ -275,6 +275,40 @@ def save_prepared(candidate, target, base_version, localization):
     return item
 
 
+def confirm_application_exit(answer, can_install=lambda: True):
+    """Wait for asynchronous shutdown and explain a still-running app instead of silently returning."""
+    while True:
+        log('Prepared update confirmation: ' + str(answer))
+        if not can_install():
+            log('Update paused because feature ownership changed')
+            return False
+        if answer == '退出后自动更新':
+            log('Waiting for user to quit Antigravity; no processes will be killed')
+            while running():
+                if not can_install():
+                    return False
+                time.sleep(1)
+            log('Antigravity main process has exited; continuing installation')
+            return True
+        if answer not in ('已退出，继续', '重新检查'):
+            log('Update deferred; prepared application retained for resume')
+            return False
+        # Cmd+Q can begin an asynchronous shutdown. Allow it to finish first.
+        for _ in range(40):
+            if not can_install():
+                return False
+            if not running():
+                log('Antigravity main process has exited; continuing installation')
+                return True
+            time.sleep(0.5)
+        log('Antigravity main process still running after shutdown grace period')
+        answer = dialog('检测到 Antigravity 主程序仍在运行，更新尚未开始。\n'
+                        '请使用 ⌘Q，并确认软件自己的“退出确认”窗口；只关闭窗口不会退出。\n'
+                        '也可以选“退出后自动更新”，让更新任务等你真正退出后继续。\n'
+                        '安装包仍然保留，不会强制结束你的任务。',
+                        ('稍后处理', '退出后自动更新', '重新检查'), seconds=300)
+
+
 def finish_prepared(item, proxy):
     if not enabled('updates'):
         log('Update module disabled; prepared update left untouched')
@@ -290,17 +324,8 @@ def finish_prepared(item, proxy):
                     '已经保存并退出：选“已退出，继续”。\n'
                     '稍后处理或弹窗超时都不会删除文件。',
                     ('稍后处理', '退出后自动更新', '已退出，继续'), seconds=300)
-    if answer == '退出后自动更新':
-        log('Waiting for user to quit Antigravity; prepared update retained')
-        while running():
-            if not enabled('updates') or (localization is not None and not enabled('localization')):
-                log('Update features disabled while waiting; install paused')
-                return False
-            time.sleep(1)
-    elif answer != '已退出，继续' or running():
-        log('Update deferred; prepared application retained for resume')
+    if not confirm_application_exit(answer, lambda: enabled('updates') and (localization is None or enabled('localization'))):
         return False
-    if not enabled('updates') or (localization is not None and not enabled('localization')):return False
     if version() != installed_at_start:
         log('Update cancelled: application changed during preparation')
         return False

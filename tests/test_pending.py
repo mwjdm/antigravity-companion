@@ -26,8 +26,10 @@ class Pending(Case):
         self.assertIsNotNone(u.read_prepared()); self.assertNotIn('remind_after', u.load_state())
     def test_early_continue_does_not_install_running_app(self):
         item = self.save()
-        with patch.object(u, 'dialog', return_value='已退出，继续'), patch.object(u, 'running', return_value=True):
+        with patch.object(u, 'dialog', side_effect=['已退出，继续', '稍后处理']) as prompt, patch.object(u, 'running', return_value=True), patch.object(u.time, 'sleep'):
             self.assertFalse(u.finish_prepared(item, ''))
+            self.assertEqual(prompt.call_count, 2)
+            self.assertIn('主程序仍在运行', prompt.call_args.args[0])
         self.assertTrue((u.prepared_root() / 'Antigravity.app').exists())
     def test_resume_precedes_network_and_reminders(self):
         self.save(); u.save_state({'remind_after': 9999999999})
@@ -46,3 +48,15 @@ class Pending(Case):
         with patch.object(u, 'dialog', return_value='退出后自动更新'), patch.object(u, 'running', return_value=True), patch.object(u.time, 'sleep', side_effect=disable):
             self.assertFalse(u.finish_prepared(item, ''))
         self.assertTrue((u.prepared_root() / 'Antigravity.app').exists())
+
+    def test_continue_waits_for_asynchronous_quit(self):
+        with patch.object(u, 'running', side_effect=[True, True, False]), patch.object(u.time, 'sleep') as sleep, patch.object(u, 'dialog') as prompt:
+            self.assertTrue(u.confirm_application_exit('已退出，继续'))
+            self.assertEqual(sleep.call_count, 2)
+            prompt.assert_not_called()
+
+    def test_still_running_explanation_can_choose_automatic_wait(self):
+        with patch.object(u, 'running', side_effect=[True] * 41 + [False]), patch.object(u.time, 'sleep'), patch.object(u, 'dialog', return_value='退出后自动更新') as prompt:
+            self.assertTrue(u.confirm_application_exit('已退出，继续'))
+            prompt.assert_called_once()
+            self.assertIn('退出确认', prompt.call_args.args[0])

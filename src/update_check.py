@@ -149,14 +149,25 @@ def prune_backups(keep):
         log('Removed obsolete configuration snapshot: ' + entry.name)
 
 
-def install(target, url, checksum, proxy):
+def install(target, url, checksum, proxy, without_localization=False):
     installed_at_start = version()
     if version_key(target) <= version_key(installed_at_start):
         log('Update skipped: current application is already ' + installed_at_start)
         return False
     if not enabled('updates'):return False
-    if enabled('localization') or enabled('capsule'):node_path()
-    localization = LOCALIZER.prepare(target, proxy) if enabled('localization') else None
+    if (enabled('localization') and not without_localization) or enabled('capsule'):node_path()
+    localization = None
+    if enabled('localization') and not without_localization:
+        try:
+            localization = LOCALIZER.prepare(target, proxy)
+        except Exception as error:
+            log('Matching localization preparation failed: ' + str(error))
+            choice = dialog('对应汉化暂时无法下载或未通过验证。\n'
+                            '可以稍后重试，或先安装官方原版，等适配后补装汉化。',
+                            ('稍后重试', '取消更新', '仍然更新'), seconds=120)
+            if choice != '仍然更新':
+                return False
+            log('User accepted official interface after localization preparation failed')
     if shutil.disk_usage(APP.parent).free < 3 * 1024**3:
         raise RuntimeError('可用磁盘空间不足 3GB')
     # Staging on the destination volume makes rename/rollback atomic per operation.
@@ -501,9 +512,22 @@ def main():
                     if state.get('waiting_localization_target') != target or time.time() - state.get('waiting_localization_at', 0) >= 86400:
                         state.update(waiting_localization_target=target, waiting_localization_at=time.time())
                         save_state(state)
-                        dialog('已发现 Antigravity 新版本：' + current + ' → ' + target +
-                               '\n暂时没有通过验证的对应汉化包，已保留当前版本。\n适配后会在下次启动继续检查；详细原因已记录到更新日志。',
-                               ('稍后再说', '知道了', '关闭'), seconds=60)
+                        answer = dialog('已发现 Antigravity 新版本：' + current + ' → ' + target +
+                               '\n暂时没有通过验证的对应汉化包。\n'
+                               '你可以等待汉化，也可以选择“仍然更新”，先使用官方原版界面。\n'
+                               '不会跨版本套用旧汉化；适配包可用后会在启动时提示补装。',
+                               ('等待汉化', '忽略此版本', '仍然更新'), seconds=120)
+                        if answer == '忽略此版本':
+                            state['ignored_version'] = target
+                            save_state(state)
+                        elif answer == '仍然更新':
+                            explicit_update = True
+                            log('User chose official software update without matching localization: ' + target)
+                            if install(target, url, checksum, proxy, without_localization=True):
+                                state.pop('remind_after', None)
+                                state.pop('remind_version', None)
+                                save_state(state)
+                            return
             if not enabled('localization'):
                 log('Third-party localization module disabled')
             elif localization_matches(current):

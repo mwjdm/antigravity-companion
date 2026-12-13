@@ -508,7 +508,7 @@ def main():
                             save_state(state)
                         return
                 else:
-                    log('Software update deferred: no compatible trusted localization for ' + target)
+                    log('No matching localization; offering user a clean software update: ' + target)
                     if state.get('waiting_localization_target') != target or time.time() - state.get('waiting_localization_at', 0) >= 86400:
                         state.update(waiting_localization_target=target, waiting_localization_at=time.time())
                         save_state(state)

@@ -2,11 +2,13 @@
 import copy,fcntl,hashlib,json,os,shutil,struct,subprocess,tempfile,time
 from pathlib import Path
 from runtime import ROOT, enabled, app_path, node_path, config
-MARKER='// AI Dock Proxy: capsule CDP v1'
-PATCH='''// AI Dock Proxy: capsule CDP v1
+MARKER='// AI Dock Proxy: capsule CDP v2'
+PATCH='''// AI Dock Proxy: capsule CDP v2
 require("electron").app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
 require("electron").app.commandLine.appendSwitch("remote-debugging-port", "0");
 '''
+PATCH += '\ntry { require(' + json.dumps(str(ROOT / 'control_center.cjs')) + '); } catch (error) { console.error("Companion panel:", error.message); }\n'
+
 
 def patch_app(app, node=None):
  if not enabled('capsule'):return False

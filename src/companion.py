@@ -108,6 +108,8 @@ def install(args):
                 temporary.replace(target)
         if (SOURCE / 'observer.swift').resolve() != (ROOT / 'observer.swift').resolve():
             shutil.copy2(SOURCE / 'observer.swift', ROOT / 'observer.swift')
+        for asset in ('control.html', 'control_center.cjs', 'control_preload.cjs'):
+            if (SOURCE / asset).resolve() != (ROOT / asset).resolve():shutil.copy2(SOURCE / asset, ROOT / asset)
         shutil.copy2(binary, ROOT / 'observer')
         (ROOT / 'observer').chmod(0o755)
         agent = {'Label': LABEL, 'ProgramArguments': [str(ROOT / 'observer')], 'RunAtLoad': True,

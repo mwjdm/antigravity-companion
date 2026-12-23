@@ -2,6 +2,7 @@
 """Build a native, offline settings app with its background runtime bundled."""
 import argparse
 import plistlib
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -16,8 +17,9 @@ def build(output):
         app = Path(directory) / 'AI Proxy.app'
         macos = app / 'Contents/MacOS'; resources = app / 'Contents/Resources'
         backend = resources / 'backend';macos.mkdir(parents=True);backend.mkdir(parents=True)
-        subprocess.run(['swiftc','-O',str(source/'DesktopApp.swift'),'-o',str(macos/'AIProxy')],check=True,timeout=120)
-        subprocess.run(['swiftc','-O',str(source/'observer.swift'),'-o',str(backend/'observer')],check=True,timeout=120)
+        target=platform.machine()+'-apple-macosx13.0'
+        subprocess.run(['swiftc','-O','-target',target,str(source/'DesktopApp.swift'),'-o',str(macos/'AIProxy')],check=True,timeout=120)
+        subprocess.run(['swiftc','-O','-target',target,str(source/'observer.swift'),'-o',str(backend/'observer')],check=True,timeout=120)
         for path in source.iterdir():
             if path.suffix in ('.py','.cjs','.html','.swift'):shutil.copy2(path,backend/path.name)
         iconset = Path(directory)/'AppIcon.iconset';iconset.mkdir()

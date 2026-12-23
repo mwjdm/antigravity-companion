@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import plistlib
+import platform
 import shutil
 import signal
 import subprocess
@@ -58,7 +59,7 @@ def install(args):
     if not compiler:raise RuntimeError('从源码安装需要 Apple Command Line Tools')
     with tempfile.TemporaryDirectory(prefix='ai-proxy-install-') as directory:
         binary=Path(directory)/'observer'
-        subprocess.run([compiler,'-O',str(SOURCE/'observer.swift'),'-o',str(binary)],check=True,timeout=120)
+        subprocess.run([compiler,'-O','-target',platform.machine()+'-apple-macosx13.0',str(SOURCE/'observer.swift'),'-o',str(binary)],check=True,timeout=120)
         value=configure(args);value.update(python=sys.executable,installed=True);save_config(value)
         domain=f'gui/{os.getuid()}'
         if launchctl('print',domain+'/'+LABEL).returncode==0:launchctl('bootout',domain+'/'+LABEL,check=True)

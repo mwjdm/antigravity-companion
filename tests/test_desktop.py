@@ -56,3 +56,30 @@ class Desktop(Case):
         with patch.object(d,'ROOT',self.root),patch.object(p,'STATE',state),patch.object(p,'CONFIG',source),patch.object(p,'SESSION',overlay),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'watcher_alive',return_value=True),patch.object(p,'prepare',side_effect=prepare),patch.object(p,'api',side_effect=[RuntimeError('rejected'),{}]):
             with self.assertRaisesRegex(RuntimeError,'rejected'):d.apply_routes()
         self.assertEqual(overlay.read_text(),'legacy overlay');self.assertEqual(json.loads(state.read_text()),item)
+    def test_catalog_reuses_sanitized_mihomo_delay_history(self):
+        data={'proxies':{'PROXY':{'type':'Selector','all':['A','B'],'now':'A'},'A':{'type':'Shadowsocks','history':[{'delay':87,'time':'2026-12-24T00:00:00Z'}]},'B':{'type':'Shadowsocks','history':[{'delay':0,'time':'2026-12-24T00:01:00Z'}]}}}
+        with patch.object(d,'CACHE',self.root/'catalog.json'),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value=data):result=d.catalog()
+        self.assertEqual(result['measurements']['A']['delay'],87);self.assertFalse(result['measurements']['A']['failed']);self.assertTrue(result['measurements']['B']['failed'])
+    def test_delay_uses_encoded_node_and_existing_group_test_url(self):
+        node='🇨🇳 台湾 05 & 家宽'
+        calls=[]
+        def api(sock,**kwargs):
+            route=kwargs['route'];calls.append(route)
+            if route=='/proxies':return {'proxies':{'PROXY':{'testUrl':'https://example.org/204','expectedStatus':'204'}}}
+            return {'delay':123}
+        with patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',side_effect=api),patch.object(d,'catalog',return_value={'groups':{'PROXY':{'nodes':[node]}}}):result=d.measure_nodes({'group':'PROXY','nodes':[node]})
+        from urllib.parse import quote,parse_qs,urlsplit
+        route=next(x for x in calls if '/delay?' in x)
+        self.assertIn('/proxies/'+quote(node,safe='')+'/delay?',route)
+        self.assertEqual(parse_qs(urlsplit(route).query)['url'],['https://example.org/204'])
+        self.assertEqual(result['measurements'][node]['delay'],123)
+    def test_delay_bounds_batch_and_rejects_non_member(self):
+        with self.assertRaises(ValueError):d.measure_nodes({'nodes':['x']*13})
+        with patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value={'proxies':{}}),patch.object(d,'catalog',return_value={'groups':{'PROXY':{'nodes':['A']}}}):
+            with self.assertRaisesRegex(ValueError,'不在当前代理组'):d.measure_nodes({'group':'PROXY','nodes':['B']})
+    def test_delay_failure_is_not_reported_as_zero_latency_success(self):
+        def api(sock,**kwargs):
+            if kwargs['route']=='/proxies':return {'proxies':{}}
+            raise RuntimeError('timeout')
+        with patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',side_effect=api),patch.object(d,'catalog',return_value={'groups':{'PROXY':{'nodes':['A']}}}):result=d.measure_nodes({'group':'PROXY','nodes':['A']})
+        self.assertTrue(result['measurements']['A']['failed']);self.assertEqual(result['measurements']['A']['delay'],0)

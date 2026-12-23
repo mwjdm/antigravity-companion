@@ -5,6 +5,9 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from urllib.parse import quote, urlencode, urlsplit
 from pathlib import Path
 from runtime import ROOT, config, save_config, app_path, log
 import proxy_session as proxy
@@ -29,10 +32,50 @@ def catalog():
     for name, item in data.items():
         if name != 'GLOBAL' and isinstance(item.get('all'), list):
             groups[name] = {'now': item.get('now', ''), 'nodes': list(dict.fromkeys(leaves(name, set())))}
-    result = {'groups': groups}
+    measurements={}
+    for name,item in data.items():
+        if isinstance(item.get('all'),list): continue
+        history=item.get('history') or []
+        if history and isinstance(history[-1],dict):
+            last=history[-1]; delay=last.get('delay')
+            if isinstance(delay,int) and not isinstance(delay,bool):
+                measurements[name]={'delay':max(0,delay),'failed':delay<=0,'tested_at':str(last.get('time',''))}
+    result = {'groups': groups, 'measurements': measurements}
     tmp = CACHE.with_suffix('.tmp')
     tmp.write_text(json.dumps(result, ensure_ascii=False)); tmp.chmod(0o600); tmp.replace(CACHE)
     return result
+
+
+def measure_nodes(request):
+    names=request.get('nodes',[])
+    group=request.get('group','')
+    if not isinstance(names,list) or not 1<=len(names)<=12 or any(not isinstance(n,str) for n in names):
+        raise ValueError('每批可测试 1 至 12 个节点')
+    sock=proxy.core_socket()
+    data=proxy.api(sock,route='/proxies').get('proxies',{})
+    listing=catalog()['groups']
+    if group not in listing: raise ValueError('代理组已失效，请刷新节点列表')
+    allowed=set(listing[group]['nodes'])
+    if any(name not in allowed for name in names): raise ValueError('所选节点不在当前代理组中')
+    # Reuse the group's own health-check URL and the existing Mihomo core.
+    url=data.get(group,{}).get('testUrl') or 'https://www.gstatic.com/generate_204'
+    if urlsplit(url).scheme not in ('http','https'): url='https://www.gstatic.com/generate_204'
+    parameters={'url':url,'timeout':5000}
+    expected=data.get(group,{}).get('expectedStatus')
+    if expected: parameters['expected']=expected
+    def test(name):
+        route='/proxies/'+quote(name,safe='')+'/delay?'+urlencode(parameters)
+        try:
+            delay=proxy.api(sock,route=route).get('delay',0)
+            if not isinstance(delay,int) or isinstance(delay,bool): delay=0
+        except Exception: delay=0
+        return name,{'delay':max(0,delay),'failed':delay<=0,'tested_at':datetime.now(timezone.utc).isoformat()}
+    with ThreadPoolExecutor(max_workers=min(6,len(names))) as pool:
+        measurements=dict(pool.map(test,dict.fromkeys(names)))
+    # Refresh sanitized shared history so the offline page can use recent results.
+    try: catalog()
+    except Exception: pass
+    return {'measurements':measurements}
 
 
 def observer_running():
@@ -76,7 +119,7 @@ def status():
         except Exception: pass
     return {'online': online, 'tun': bool(core.get('tun', {}).get('enable')), 'mode': core.get('mode', ''),
             'session': session, 'observer': observer_running(), 'message': message,
-            'groups': listing['groups'], 'default_group': default_group,
+            'groups': listing['groups'], 'measurements': listing.get('measurements',{}), 'default_group': default_group,
             'app_groups': settings.get('app_proxy_groups', {}), 'app_nodes': settings.get('app_proxy_nodes', {}),
             'pending': bool(settings.get('routing_pending')), 'capsule_ready': capsule_ready,
             'plugin': plugin, 'apps': app_status, 'running_count': len(running),
@@ -171,6 +214,7 @@ def main():
     request = json.loads(sys.stdin.read() or '{}')
     action = request.get('action', 'status')
     if action == 'status': result = status()
+    elif action == 'delay': result = measure_nodes(request)
     elif action == 'save':
         with (ROOT / 'settings.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX); result = save_routes(request)

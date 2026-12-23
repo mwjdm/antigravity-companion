@@ -5,13 +5,17 @@ let runtimeRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathC
 
 final class RouteRow {
     let key: String
-    let group = NSPopUpButton(frame: .zero, pullsDown: false)
-    let node = NSPopUpButton(frame: .zero, pullsDown: false)
+    let group = NSButton(title:"",target:nil,action:nil)
+    let node = NSButton(title:"",target:nil,action:nil)
+    var groupValue = ""
+    var nodeValue = ""
     init(_ key: String) { self.key = key }
 }
 
 final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
+    var settingsView: NSView!
+    var picker: NodePicker?
     var rows: [RouteRow] = []
     var buttons: [NSButton] = []
     var latest: [String: Any] = [:]
@@ -47,6 +51,9 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appMenu.addItem(withTitle: "退出设置窗口", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let editItem = NSMenuItem(); menu.addItem(editItem)
         let edit = NSMenu(title: "编辑"); editItem.submenu = edit
+        edit.addItem(withTitle:"撤销",action:Selector(("undo:")),keyEquivalent:"z")
+        edit.addItem(withTitle:"剪切",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:"粘贴",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
         edit.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let windowItem = NSMenuItem();menu.addItem(windowItem)
@@ -58,6 +65,7 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title = "AI Proxy · 代理与胶囊"; window.delegate = self; window.isReleasedWhenClosed = false
         window.center(); window.contentView!.wantsLayer = true; window.contentView!.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let view = window.contentView!
+        settingsView = view
         view.addSubview(label("AI PROXY", NSRect(x: 28,y: 670,width: 200,height: 18), size: 11, weight: .semibold, color: .secondaryLabelColor))
         view.addSubview(label("三款 AI，各自选路。", NSRect(x: 28,y: 624,width: 600,height: 38), size: 28, weight: .semibold))
         core.frame = NSRect(x: 28,y: 590,width: 840,height: 23); core.font = .systemFont(ofSize: 15,weight: .medium); view.addSubview(core)
@@ -71,8 +79,8 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let y = CGFloat(450 - index * 76)
             let icon = NSImageView(frame: NSRect(x: 28,y: y-1,width: 36,height: 36)); icon.image = NSWorkspace.shared.icon(forFile: "/Applications/\(pair.1).app"); view.addSubview(icon)
             view.addSubview(label(pair.1,NSRect(x: 76,y: y+7,width: 140,height: 23),size: 14,weight: .medium))
-            row.group.frame = NSRect(x: 218,y: y,width: 250,height: 32); row.group.target = self; row.group.action = #selector(groupChanged(_:)); row.group.tag = index; view.addSubview(row.group)
-            row.node.frame = NSRect(x: 482,y: y,width: 390,height: 32); row.node.target = self; row.node.action = #selector(nodeChanged(_:)); view.addSubview(row.node)
+            row.group.frame = NSRect(x: 218,y: y,width: 250,height: 32); row.group.target = self; row.group.action = #selector(openNodes(_:)); row.group.tag = index;row.group.bezelStyle = .rounded;row.group.alignment = .left;row.group.lineBreakMode = .byTruncatingTail; view.addSubview(row.group)
+            row.node.frame = NSRect(x: 482,y: y,width: 390,height: 32); row.node.target = self; row.node.action = #selector(openNodes(_:));row.node.tag=index;row.node.bezelStyle = .rounded;row.node.alignment = .left;row.node.lineBreakMode = .byTruncatingTail; view.addSubview(row.node)
         }
         view.addSubview(label("“固定节点”只用于对应 AI；跟随代理组时，沿用客户端的节点选择。",NSRect(x: 28,y: 268,width: 844,height: 21),size: 12,color: .secondaryLabelColor))
         line(250)
@@ -145,20 +153,19 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     var groups: [String:[String:Any]] { latest["groups"] as? [String:[String:Any]] ?? [:] }
-    func select(_ menu: NSPopUpButton, value: String) {
-        if let item = menu.itemArray.first(where: { ($0.representedObject as? String) == value }) { menu.select(item) }
+    func populateNodes(_ row:RouteRow) {
+        let fallback=latest["default_group"] as? String ?? "auto"
+        let group=row.groupValue.isEmpty ? fallback : row.groupValue
+        row.group.title=(row.groupValue.isEmpty ? "默认 · "+fallback : row.groupValue)+"  ›"
+        let current=groups[group]?["now"] as? String ?? group
+        row.node.title=(row.nodeValue.isEmpty ? "跟随代理组 · "+current : row.nodeValue)+"  ›"
+        row.node.toolTip="打开节点页面：搜索、筛选与测速"
     }
-    func item(_ menu: NSPopUpButton, title: String, value: String) { menu.addItem(withTitle:title);menu.lastItem?.representedObject = value }
-    func selected(_ menu: NSPopUpButton) -> String { menu.selectedItem?.representedObject as? String ?? "" }
-    func populateNodes(_ row: RouteRow, selected value: String) {
-        let group = selected(row.group).isEmpty ? (latest["default_group"] as? String ?? "") : selected(row.group)
-        row.node.removeAllItems()
-        let current = groups[group]?["now"] as? String ?? ""
-        item(row.node,title:current.isEmpty ? "跟随代理组当前选择" : "跟随代理组 · \(current)",value:"")
-        for node in groups[group]?["nodes"] as? [String] ?? [] { item(row.node,title:node,value:node) }
-        if !value.isEmpty && !row.node.itemArray.contains(where:{($0.representedObject as? String)==value}) { item(row.node,title:value+"（待连接确认）",value:value) }
-        select(row.node,value:value)
+    @objc func openNodes(_ sender:NSButton) {
+        guard !busy && sender.tag<rows.count else{return}
+        picker=NodePicker(owner:self,row:rows[sender.tag]);window.contentView=picker!.view;window.makeFirstResponder(picker!.search)
     }
+    func returnToSettings() { window.contentView=settingsView;picker=nil }
     func render(_ data: [String:Any]) {
         latest = data
         let online = data["online"] as? Bool == true, observer = data["observer"] as? Bool == true, active = data["session"] as? Bool == true && data["tun"] as? Bool == true
@@ -166,25 +173,18 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         core.stringValue = "\(active ? "● 自动代理已接管" : online ? "● 代理内核已连接" : "○ 代理内核未连接")   ·   \(observer ? "后台自动运行" : "后台未运行")"
         detail.stringValue = online ? "当前有 \(data["running_count"] as? Int ?? 0) 款 AI 运行。保存后，新连接会使用新节点；正在进行的请求可能沿用原连接。" : "界面与设置均可离线使用。代理未连接时，可保存设置，连接恢复后再修复接管。"
         let appGroups = data["app_groups"] as? [String:String] ?? [:], nodes = data["app_nodes"] as? [String:String] ?? [:]
-        let defaultGroup = data["default_group"] as? String ?? "auto"
         for row in rows {
-            row.group.removeAllItems();item(row.group,title:"沿用默认 · \(defaultGroup)",value:"")
-            for group in groups.keys.sorted() { item(row.group,title:group,value:group) }
-            let target = appGroups[row.key] ?? ""
-            if !target.isEmpty && groups[target] == nil { item(row.group,title:target+"（待连接确认）",value:target) }
-            select(row.group,value:target);populateNodes(row,selected:nodes[row.key] ?? "")
+            row.groupValue=appGroups[row.key] ?? "";row.nodeValue=nodes[row.key] ?? "";populateNodes(row)
         }
         let plugin = data["plugin"] as? String ?? ""
         capsule.stringValue = "\(plugin.isEmpty ? "尚未安装" : "v"+plugin) · \(data["capsule_ready"] as? Bool == true ? "单图标启动已就绪" : "启动支持待检查") · 软件更新与中文交给官方"
         if data["pending"] as? Bool == true { message.stringValue = "有已保存但待应用的设置。连接代理后，点“修复自动接管”。" }
         else if !online { message.stringValue = data["message"] as? String ?? "代理未连接" }
     }
-    @objc func groupChanged(_ sender: NSPopUpButton) { dirty = true;populateNodes(rows[sender.tag],selected:"");message.stringValue = "分流设置已修改。点击“保存并应用”后生效。" }
-    @objc func nodeChanged(_ sender: NSPopUpButton) { dirty = true;message.stringValue = "节点已修改。点击“保存并应用”后生效。" }
-    @objc func refresh() { if dirty { message.stringValue = "有尚未保存的修改，请先保存；刷新不会覆盖你的选择。";return };request("status",timeout:35) { data in if let data = data { self.render(data) } } }
+    @objc func refresh() { if picker != nil { return };if dirty { message.stringValue = "有尚未保存的修改，请先保存；刷新不会覆盖你的选择。";return };request("status",timeout:35) { data in if let data=data { self.render(data) } } }
     @objc func save() {
         var groupValues: [String:String] = [:],nodeValues: [String:String] = [:]
-        for row in rows { groupValues[row.key] = selected(row.group);nodeValues[row.key] = selected(row.node) }
+        for row in rows { groupValues[row.key] = row.groupValue;nodeValues[row.key] = row.nodeValue }
         request("save",payload:["groups":groupValues,"nodes":nodeValues]) { data in if data != nil { self.dirty = false;self.refresh() } }
     }
     @objc func repair() { if dirty { message.stringValue = "请先保存分流设置，再修复自动接管。";return };request("repair") { data in if data != nil { self.refresh() } } }
@@ -193,6 +193,169 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func openProxy() { let path = latest["proxy_app"] as? String ?? "/Applications/Clash Party.app";NSWorkspace.shared.open(URL(fileURLWithPath:path)) }
     @objc func openLog() { NSWorkspace.shared.open(runtimeRoot.appendingPathComponent("companion.log")) }
 }
+final class FlippedCanvas: NSView { override var isFlipped: Bool { true } }
+
+final class NodePicker: NSObject, NSSearchFieldDelegate {
+    unowned let owner: CompanionApp
+    let row: RouteRow
+    let view = NSView(frame: NSRect(x:0,y:0,width:900,height:722))
+    let sidebar = NSScrollView(frame:NSRect(x:24,y:110,width:184,height:452))
+    let scroll = NSScrollView(frame:NSRect(x:224,y:110,width:652,height:410))
+    let search = NSSearchField(frame:NSRect(x:228,y:579,width:414,height:30))
+    let region = NSSegmentedControl(labels:["全部","香港","台湾","日本","新加坡","美国","其他"],trackingMode:.selectOne,target:nil,action:nil)
+    let sort = NSButton(checkboxWithTitle:"延迟优先",target:nil,action:nil)
+    let test = NSButton(title:"测当前筛选",target:nil,action:nil)
+    let apply = NSButton(title:"保存并应用",target:nil,action:nil)
+    let summary = NSTextField(wrappingLabelWithString:"")
+    var chosenGroup: String
+    var chosenNode: String
+    var measurements: [String:[String:Any]]
+    var visible: [String] = []
+    var testing = false
+    var stopping = false
+    var testingNames = Set<String>()
+    var groupButtons: [NSButton] = []
+    var groupNames: [String] = []
+    var lastTestText = "复用 Clash 内核最近的延迟记录 · ms 为延迟，不是下载速度"
+
+    init(owner:CompanionApp,row:RouteRow) {
+        self.owner=owner;self.row=row;chosenGroup=row.groupValue;chosenNode=row.nodeValue
+        measurements=owner.latest["measurements"] as? [String:[String:Any]] ?? [:]
+        super.init()
+        view.wantsLayer=true;view.layer?.backgroundColor=NSColor.windowBackgroundColor.cgColor
+        let back=NSButton(title:"‹ 返回设置",target:self,action:#selector(back));back.bezelStyle = .rounded;back.frame=NSRect(x:22,y:672,width:120,height:30);view.addSubview(back)
+        let reload=NSButton(title:"刷新列表",target:self,action:#selector(refreshList));reload.bezelStyle = .rounded;reload.frame=NSRect(x:754,y:672,width:122,height:30);view.addSubview(reload)
+        let names=["antigravity":"Antigravity","gemini":"Gemini","chatgpt":"ChatGPT"]
+        view.addSubview(owner.label("\(names[row.key] ?? row.key) · 选择节点",NSRect(x:28,y:627,width:844,height:37),size:26,weight:.semibold))
+        view.addSubview(owner.label("搜索节点、筛选地区，测速后再决定。选择只作用于这个 AI。",NSRect(x:28,y:603,width:844,height:20),size:12,color:.secondaryLabelColor))
+        view.addSubview(owner.label("代理组",NSRect(x:28,y:579,width:180,height:22),size:12,weight:.medium))
+        search.placeholderString="搜索名称、国家或地区";search.delegate=self;view.addSubview(search)
+        test.target=self;test.action=#selector(testVisible);test.bezelStyle = .rounded;test.frame=NSRect(x:650,y:577,width:226,height:34);view.addSubview(test)
+        region.frame=NSRect(x:228,y:535,width:468,height:28);region.selectedSegment=0;region.target=self;region.action=#selector(filtersChanged);view.addSubview(region)
+        sort.frame=NSRect(x:720,y:536,width:152,height:26);sort.target=self;sort.action=#selector(filtersChanged);view.addSubview(sort)
+        sidebar.hasVerticalScroller=true;sidebar.borderType = .noBorder;sidebar.drawsBackground=false;view.addSubview(sidebar)
+        scroll.hasVerticalScroller=true;scroll.borderType = .noBorder;scroll.drawsBackground=false;view.addSubview(scroll)
+        let line=NSBox(frame:NSRect(x:28,y:97,width:844,height:1));line.boxType = .separator;view.addSubview(line)
+        summary.frame=NSRect(x:28,y:32,width:650,height:57);summary.font = .systemFont(ofSize:11);summary.maximumNumberOfLines=3;view.addSubview(summary)
+        apply.frame=NSRect(x:702,y:42,width:170,height:36);apply.target=self;apply.action=#selector(confirm);apply.bezelStyle = .rounded;apply.bezelColor = .controlAccentColor;view.addSubview(apply)
+        buildGroups();render()
+    }
+    var resolvedGroup: String { chosenGroup.isEmpty ? owner.latest["default_group"] as? String ?? "" : chosenGroup }
+    var allNodes: [String] { owner.groups[resolvedGroup]?["nodes"] as? [String] ?? [] }
+    func buildGroups() {
+        let canvas=FlippedCanvas(frame:NSRect(x:0,y:0,width:180,height:max(452,(owner.groups.count+1)*36)))
+        groupNames=[""]+owner.groups.keys.sorted();groupButtons=[]
+        for (index,name) in groupNames.enumerated() {
+            let button=NSButton(title:name.isEmpty ? "沿用默认" : name,target:self,action:#selector(changeGroup(_:)))
+            button.frame=NSRect(x:2,y:index*36,width:172,height:32);button.bezelStyle = .rounded;button.alignment = .left;button.font = .systemFont(ofSize:12);button.lineBreakMode = .byTruncatingTail;button.toolTip=name.isEmpty ? "沿用默认 · \(resolvedGroup)" : name;button.tag=index
+            button.contentTintColor=name==chosenGroup ? .controlAccentColor : .secondaryLabelColor;button.isEnabled = !testing;groupButtons.append(button);canvas.addSubview(button)
+        }
+        sidebar.documentView=canvas
+    }
+    func controlTextDidChange(_ notification:Notification) { render() }
+    @objc func filtersChanged() { render() }
+    @objc func changeGroup(_ sender:NSButton) {
+        if testing { return }
+        chosenGroup=groupNames[sender.tag];chosenNode="";lastTestText="复用 Clash 内核最近的延迟记录 · ms 为延迟，不是下载速度"
+        for (index,button) in groupButtons.enumerated() { button.contentTintColor=groupNames[index]==chosenGroup ? .controlAccentColor : .secondaryLabelColor }
+        render()
+    }
+    func filteredNodes() -> [String] {
+        let text=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+        let regions=["香港","台湾","日本","新加坡","美国"]
+        var nodes=allNodes.filter { name in
+            let match=text.isEmpty || name.localizedCaseInsensitiveContains(text)
+            let selected=region.selectedSegment
+            let inRegion=selected==0 || (selected>=1 && selected<=5 ? name.contains(regions[selected-1]) : !regions.contains(where:{name.contains($0)}))
+            return match && inRegion
+        }
+        if sort.state == .on {
+            let order=Dictionary(uniqueKeysWithValues:nodes.enumerated().map{($0.element,$0.offset)})
+            nodes.sort { a,b in
+                let ad=measurements[a]?["delay"] as? Int ?? 0,bd=measurements[b]?["delay"] as? Int ?? 0
+                let av=ad>0 ? ad : Int.max,bv=bd>0 ? bd : Int.max
+                return av==bv ? (order[a] ?? 0)<(order[b] ?? 0) : av<bv
+            }
+        }
+        return nodes
+    }
+    func render() {
+        visible=filteredNodes()
+        let origin=scroll.contentView.bounds.origin
+        let names=[""]+visible
+        let height=max(410,((names.count+1)/2)*88)
+        let canvas=FlippedCanvas(frame:NSRect(x:0,y:0,width:634,height:height))
+        for (index,name) in names.enumerated() {
+            let card=NSView(frame:NSRect(x:(index%2)*318+4,y:(index/2)*88+4,width:306,height:76))
+            card.wantsLayer=true;card.layer?.cornerRadius=9;card.layer?.borderWidth=chosenNode==name ? 1.5 : 0.6
+            card.layer?.borderColor=(chosenNode==name ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
+            card.layer?.backgroundColor=(chosenNode==name ? NSColor.controlAccentColor.withAlphaComponent(0.07) : NSColor.controlBackgroundColor).cgColor
+            let title=name.isEmpty ? "跟随代理组当前选择" : name
+            let choose=NSButton(title:(chosenNode==name ? "✓ " : "")+title,target:self,action:#selector(chooseNode(_:)))
+            choose.frame=NSRect(x:10,y:39,width:286,height:28);choose.isBordered=false;choose.alignment = .left;choose.font = .systemFont(ofSize:13,weight:.medium);choose.lineBreakMode = .byTruncatingTail;choose.toolTip=title;choose.tag=index;card.addSubview(choose)
+            var text="尚未测速";var color=NSColor.secondaryLabelColor
+            if name.isEmpty { text=owner.groups[resolvedGroup]?["now"] as? String ?? resolvedGroup }
+            else if testingNames.contains(name) { text="测速中…" }
+            else if let record=measurements[name],let delay=record["delay"] as? Int {
+                text=delay>0 ? "\(delay) ms" : "超时 / 不可用"
+                color=delay<=0 ? .systemRed : delay<300 ? .systemTeal : delay<700 ? .systemOrange : .secondaryLabelColor
+            }
+            let latency=owner.label(text,NSRect(x:14,y:14,width:210,height:20),size:11,color:color)
+            latency.toolTip=measurements[name]?["tested_at"] as? String;card.addSubview(latency)
+            if !name.isEmpty {
+                let single=NSButton(title:"测速",target:self,action:#selector(testOne(_:)));single.frame=NSRect(x:234,y:8,width:65,height:28);single.bezelStyle = .rounded;single.font = .systemFont(ofSize:11);single.tag=index;single.isEnabled = !testing;single.toolTip="测试 \(name)";card.addSubview(single)
+            }
+            canvas.addSubview(card)
+        }
+        if visible.isEmpty {
+            canvas.addSubview(owner.label("没有符合筛选条件的节点",NSRect(x:18,y:105,width:590,height:28),size:14,color:.secondaryLabelColor))
+        }
+        scroll.documentView=canvas
+        scroll.contentView.scroll(to:NSPoint(x:0,y:min(origin.y,CGFloat(max(0,height-410)))));scroll.reflectScrolledClipView(scroll.contentView)
+        summary.stringValue="显示 \(visible.count) / \(allNodes.count) 个节点 · 已选：\(chosenNode.isEmpty ? "跟随代理组" : chosenNode)\n\(lastTestText)"
+        test.title=testing ? "停止测速" : "测当前筛选（\(visible.count)）"
+        apply.isEnabled = !testing && !owner.busy
+        for button in groupButtons { button.isEnabled = !testing }
+    }
+    @objc func chooseNode(_ sender:NSButton) { let names=[""]+visible;guard sender.tag<names.count else{return};chosenNode=names[sender.tag];render() }
+    @objc func testOne(_ sender:NSButton) { guard !testing && sender.tag>0 && sender.tag<=visible.count else{return};startTests([visible[sender.tag-1]]) }
+    @objc func testVisible() {
+        if testing { stopping=true;lastTestText="正在停止；本批请求结束后停止测速。";render();return }
+        startTests(visible)
+    }
+    func startTests(_ names:[String]) {
+        guard !owner.busy && !names.isEmpty else{return}
+        testing=true;stopping=false;runBatch(names,offset:0)
+    }
+    func runBatch(_ names:[String],offset:Int) {
+        guard owner.picker === self else { testing=false;return }
+        if stopping || offset>=names.count { testing=false;testingNames=[];lastTestText=stopping ? "已停止测速，保留已完成的结果。" : "测速完成 · 复用 Clash 内核 · 延迟不代表下载速度";render();return }
+        let end=min(offset+12,names.count),chunk=Array(names[offset..<end]);testingNames=Set(chunk)
+        lastTestText="正在测速 \(offset+1)–\(end) / \(names.count) · 不更改任何节点选择";render()
+        owner.request("delay",payload:["group":resolvedGroup,"nodes":chunk],timeout:40) { result in
+            guard self.owner.picker === self else { self.testing=false;return }
+            if let result=result {
+                let incoming=result["measurements"] as? [String:[String:Any]] ?? [:]
+                self.measurements.merge(incoming,uniquingKeysWith:{$1})
+                self.runBatch(names,offset:end)
+            } else { self.testing=false;self.testingNames=[];self.lastTestText="测速未完成，请检查代理内核连接后重试。";self.render() }
+        }
+    }
+    @objc func refreshList() {
+        guard !testing && !owner.busy else{return}
+        owner.request("status",timeout:35) { data in
+            guard self.owner.picker === self else{return}
+            if let data=data { self.owner.latest=data;self.measurements.merge(data["measurements"] as? [String:[String:Any]] ?? [:],uniquingKeysWith:{$1});self.buildGroups();self.lastTestText="节点列表已刷新 · 复用 Clash 内核最近的延迟记录";self.render() }
+        }
+    }
+    @objc func back() { stopping=true;owner.latest["measurements"]=measurements;owner.returnToSettings() }
+    @objc func confirm() {
+        guard !testing && !owner.busy else{return}
+        row.groupValue=chosenGroup;row.nodeValue=chosenNode;owner.dirty=true;owner.populateNodes(row)
+        owner.returnToSettings();owner.save()
+    }
+}
+
 if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--write-icon" {
     let image = NSImage(size:NSSize(width:1024,height:1024))
     image.lockFocus()

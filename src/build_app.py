@@ -31,7 +31,7 @@ def build(output):
         (app/'Contents/Info.plist').write_bytes(plistlib.dumps({
             'CFBundleName':'AI Proxy','CFBundleDisplayName':'AI Proxy','CFBundleExecutable':'AIProxy',
             'CFBundleIdentifier':'io.github.antigravity-companion.desktop','CFBundlePackageType':'APPL',
-            'CFBundleShortVersionString':'0.2.0','CFBundleVersion':'2','CFBundleIconFile':'AppIcon',
+            'CFBundleShortVersionString':'0.3.0','CFBundleVersion':'3','CFBundleIconFile':'AppIcon',
             'NSHighResolutionCapable':True,'LSMinimumSystemVersion':'13.0',
             'NSPrincipalClass':'NSApplication','LSApplicationCategoryType':'public.app-category.utilities'}))
         from signing import sign

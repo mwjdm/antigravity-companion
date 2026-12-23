@@ -24,6 +24,7 @@ DEFAULTS = {
     'proxy_group': 'auto',
     'app_proxy_groups': {},
     'app_proxy_nodes': {},
+    'app_proxy_auto': {},
     'control_socket': '',
 }
 PROFILES = {

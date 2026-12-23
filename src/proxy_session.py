@@ -83,14 +83,22 @@ def prepare():
   'chatgpt':['ChatGPT','ChatGPT Helper','ChatGPT Helper (Renderer)','ChatGPT Helper (GPU)','Codex (Aperitif)','Codex (Aperitif Renderer)'],
   'gemini':['Gemini'],
   'antigravity':['Antigravity','Antigravity Helper','Antigravity Helper (Renderer)','Antigravity Helper (GPU)']}
- nodes=config().get('app_proxy_nodes',{})
- available=api(core_socket(),route='/proxies').get('proxies',{}) if any(nodes.values()) else {}
+ settings=config();nodes=settings.get('app_proxy_nodes',{})
+ from auto_routing import normalize, definition, inject
+ automatic=normalize(settings.get('app_proxy_auto',{}),nodes)
+ available=api(core_socket(),route='/proxies').get('proxies',{}) if any(nodes.values()) or automatic else {}
+ definitions=[]
  targets={}
  for app in families:
-  target=nodes.get(app) or select_group(s,app)
+  if app in automatic:
+   source=available.get(select_group(s,app),{})
+   item=definition(app,automatic[app]['nodes'],available,source.get('testUrl') or 'https://www.gstatic.com/generate_204',source.get('expectedStatus'))
+   definitions.append(item);target=item['name']
+  else:target=nodes.get(app) or select_group(s,app)
   if nodes.get(app) and target not in available:raise RuntimeError('指定节点已失效，请在 Companion 中重新选择：'+target)
   if any(c in target for c in (',','\n','\r')):raise RuntimeError('代理名称包含无法用于分流规则的字符')
   targets[app]=target
+ s=inject(s,definitions)
  rules=['PROCESS-NAME,'+name+','+targets[app] for app,names in families.items() for name in names]
  if '\nrules:\n' not in s:raise RuntimeError('无法识别 Clash rules 配置。')
  s=s.replace('\nrules:\n','\nrules:\n'+''.join('  - '+json.dumps(rule,ensure_ascii=False)+'\n' for rule in rules),1)
@@ -125,7 +133,19 @@ def watch():
   if gemini_pids():break
   time.sleep(1)
  try:
-  while gemini_pids() and enabled('proxy'):time.sleep(3)
+  last_error=None
+  while gemini_pids() and enabled('proxy'):
+   # Follow a restarted core, and retire obsolete watchers after session handoff.
+   try:
+    if not STATE.exists() or json.loads(STATE.read_text()).get('id')!=st['id']:return
+    if core_socket()!=st['socket']:
+     with (BASE/'tun.lock').open('a') as lock:
+      fcntl.flock(lock,fcntl.LOCK_EX);ensure()
+     return
+    last_error=None
+   except Exception as error:
+    if str(error)!=last_error:log('Waiting for proxy core: '+str(error));last_error=str(error)
+   time.sleep(3)
  finally:
   with (BASE/'tun.lock').open('a') as lock:
    fcntl.flock(lock,fcntl.LOCK_EX);restore(st)

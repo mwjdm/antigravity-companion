@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import quote, urlencode, urlsplit
 from pathlib import Path
+from auto_routing import normalize as normalize_auto, group_name as auto_group_name, PREFIX as AUTO_PREFIX
 from runtime import ROOT, config, save_config, app_path, log
 import proxy_session as proxy
 
@@ -30,7 +31,7 @@ def catalog():
             return [name]
         return []
     for name, item in data.items():
-        if name != 'GLOBAL' and isinstance(item.get('all'), list):
+        if name != 'GLOBAL' and not name.startswith(AUTO_PREFIX) and isinstance(item.get('all'), list):
             groups[name] = {'now': item.get('now', ''), 'nodes': list(dict.fromkeys(leaves(name, set())))}
     measurements={}
     for name,item in data.items():
@@ -40,7 +41,8 @@ def catalog():
             last=history[-1]; delay=last.get('delay')
             if isinstance(delay,int) and not isinstance(delay,bool):
                 measurements[name]={'delay':max(0,delay),'failed':delay<=0,'tested_at':str(last.get('time',''))}
-    result = {'groups': groups, 'measurements': measurements}
+    auto_current={app: data.get(auto_group_name(app),{}).get('now','') for app in APPS}
+    result = {'groups': groups, 'measurements': measurements, 'auto_current':auto_current}
     tmp = CACHE.with_suffix('.tmp')
     tmp.write_text(json.dumps(result, ensure_ascii=False)); tmp.chmod(0o600); tmp.replace(CACHE)
     return result
@@ -121,6 +123,7 @@ def status():
             'session': session, 'observer': observer_running(), 'message': message,
             'groups': listing['groups'], 'measurements': listing.get('measurements',{}), 'default_group': default_group,
             'app_groups': settings.get('app_proxy_groups', {}), 'app_nodes': settings.get('app_proxy_nodes', {}),
+            'app_auto':settings.get('app_proxy_auto',{}), 'auto_current':listing.get('auto_current',{}),
             'pending': bool(settings.get('routing_pending')), 'capsule_ready': capsule_ready,
             'plugin': plugin, 'apps': app_status, 'running_count': len(running),
             'proxy_app': settings['paths']['clash'], 'log_path': str(ROOT / 'companion.log')}
@@ -164,7 +167,8 @@ def save_routes(request):
         if any(not isinstance(v, str) or any(c in v for c in (',', '\n', '\r')) or len(v) > 500 for v in incoming.values()):
             raise ValueError('代理组或节点名称无效')
         value[config_key] = {k: v for k, v in incoming.items() if v}
-    changed = any(old.get(k, {}) != value[k] for k in ('app_proxy_groups', 'app_proxy_nodes'))
+    value['app_proxy_auto']=normalize_auto(request.get('auto',old.get('app_proxy_auto',{})),value['app_proxy_nodes'])
+    changed = any(old.get(k, {}) != value[k] for k in ('app_proxy_groups', 'app_proxy_nodes','app_proxy_auto'))
     try:
         listing = catalog()['groups']
     except Exception:
@@ -179,6 +183,12 @@ def save_routes(request):
         node = value['app_proxy_nodes'].get(app)
         if node and node not in listing[group]['nodes']:
             raise ValueError('节点不在所选代理组中：' + node)
+        if app in value['app_proxy_auto']:
+            candidates=value['app_proxy_auto'][app]['nodes']
+            if any(n not in listing[group]['nodes'] for n in candidates):
+                raise ValueError('候选节点不在所选代理组中，请刷新并重新选择')
+            if any(n.upper() in ('DIRECT','REJECT','REJECT-DROP','COMPATIBLE','PASS') for n in candidates):
+                raise ValueError('自动候选只允许具体代理节点')
     value['routing_pending'] = False
     save_config(value)
     try:
@@ -186,7 +196,7 @@ def save_routes(request):
     except Exception:
         save_config(old)
         raise
-    return {'message': '已保存并应用。固定节点只影响对应 AI，其他软件的节点选择保持不变。' if changed else '设置已保存，当前分流保持不变。'}
+    return {'message': ('已保存并应用。自动模式每 30 秒检测候选节点，优先低延迟节点；断线后后续连接在候选内切换。' if value['app_proxy_auto'] else '已保存并应用。固定节点只影响对应 AI，其他软件的节点选择保持不变。') if changed else '设置已保存，当前分流保持不变。'}
 
 
 def repair():

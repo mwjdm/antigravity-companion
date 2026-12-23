@@ -9,6 +9,8 @@ final class RouteRow {
     let node = NSButton(title:"",target:nil,action:nil)
     var groupValue = ""
     var nodeValue = ""
+    var autoEnabled = false
+    var autoNodes: [String] = []
     init(_ key: String) { self.key = key }
 }
 
@@ -82,7 +84,7 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             row.group.frame = NSRect(x: 218,y: y,width: 250,height: 32); row.group.target = self; row.group.action = #selector(openNodes(_:)); row.group.tag = index;row.group.bezelStyle = .rounded;row.group.alignment = .left;row.group.lineBreakMode = .byTruncatingTail; view.addSubview(row.group)
             row.node.frame = NSRect(x: 482,y: y,width: 390,height: 32); row.node.target = self; row.node.action = #selector(openNodes(_:));row.node.tag=index;row.node.bezelStyle = .rounded;row.node.alignment = .left;row.node.lineBreakMode = .byTruncatingTail; view.addSubview(row.node)
         }
-        view.addSubview(label("“固定节点”只用于对应 AI；跟随代理组时，沿用客户端的节点选择。",NSRect(x: 28,y: 268,width: 844,height: 21),size: 12,color: .secondaryLabelColor))
+        view.addSubview(label("固定节点或自动候选只用于对应 AI；跟随 Clash 则沿用客户端的节点选择。",NSRect(x: 28,y: 268,width: 844,height: 21),size: 12,color: .secondaryLabelColor))
         line(250)
         view.addSubview(label("Antigravity 胶囊",NSRect(x: 28,y: 212,width: 230,height: 23),size: 15,weight: .semibold))
         capsule.frame = NSRect(x: 28,y: 184,width: 515,height: 23); capsule.font = .systemFont(ofSize: 12);capsule.textColor = .secondaryLabelColor;view.addSubview(capsule)
@@ -158,7 +160,10 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let group=row.groupValue.isEmpty ? fallback : row.groupValue
         row.group.title=(row.groupValue.isEmpty ? "默认 · "+fallback : row.groupValue)+"  ›"
         let current=groups[group]?["now"] as? String ?? group
-        row.node.title=(row.nodeValue.isEmpty ? "跟随代理组 · "+current : row.nodeValue)+"  ›"
+        if row.autoEnabled {
+            let selected=(latest["auto_current"] as? [String:String])?[row.key] ?? ""
+            row.node.title="自动 · \(row.autoNodes.count) 个候选 · \(selected.isEmpty ? "测速中" : selected)  ›"
+        } else { row.node.title=(row.nodeValue.isEmpty ? "跟随代理组 · "+current : row.nodeValue)+"  ›" }
         row.node.toolTip="打开节点页面：搜索、筛选与测速"
     }
     @objc func openNodes(_ sender:NSButton) {
@@ -173,7 +178,10 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         core.stringValue = "\(active ? "● 自动代理已接管" : online ? "● 代理内核已连接" : "○ 代理内核未连接")   ·   \(observer ? "后台自动运行" : "后台未运行")"
         detail.stringValue = online ? "当前有 \(data["running_count"] as? Int ?? 0) 款 AI 运行。保存后，新连接会使用新节点；正在进行的请求可能沿用原连接。" : "界面与设置均可离线使用。代理未连接时，可保存设置，连接恢复后再修复接管。"
         let appGroups = data["app_groups"] as? [String:String] ?? [:], nodes = data["app_nodes"] as? [String:String] ?? [:]
+        let automatic=data["app_auto"] as? [String:[String:Any]] ?? [:]
         for row in rows {
+            let record=automatic[row.key] ?? [:]
+            row.autoEnabled=record["enabled"] as? Bool == true;row.autoNodes=record["nodes"] as? [String] ?? []
             row.groupValue=appGroups[row.key] ?? "";row.nodeValue=nodes[row.key] ?? "";populateNodes(row)
         }
         let plugin = data["plugin"] as? String ?? ""
@@ -183,9 +191,9 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     @objc func refresh() { if picker != nil { return };if dirty { message.stringValue = "有尚未保存的修改，请先保存；刷新不会覆盖你的选择。";return };request("status",timeout:35) { data in if let data=data { self.render(data) } } }
     @objc func save() {
-        var groupValues: [String:String] = [:],nodeValues: [String:String] = [:]
-        for row in rows { groupValues[row.key] = row.groupValue;nodeValues[row.key] = row.nodeValue }
-        request("save",payload:["groups":groupValues,"nodes":nodeValues]) { data in if data != nil { self.dirty = false;self.refresh() } }
+        var groupValues: [String:String] = [:],nodeValues: [String:String] = [:],autoValues:[String:[String:Any]] = [:]
+        for row in rows { groupValues[row.key] = row.groupValue;nodeValues[row.key] = row.autoEnabled ? "" : row.nodeValue;autoValues[row.key] = ["enabled":row.autoEnabled,"nodes":row.autoNodes] }
+        request("save",payload:["groups":groupValues,"nodes":nodeValues,"auto":autoValues]) { data in if data != nil { self.dirty = false;self.refresh() } }
     }
     @objc func repair() { if dirty { message.stringValue = "请先保存分流设置，再修复自动接管。";return };request("repair") { data in if data != nil { self.refresh() } } }
     @objc func repairCapsule() { request("capsule_repair",timeout:360) { data in if data != nil && !self.dirty { self.refresh() } } }
@@ -206,9 +214,13 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
     let sort = NSButton(checkboxWithTitle:"延迟优先",target:nil,action:nil)
     let test = NSButton(title:"测当前筛选",target:nil,action:nil)
     let apply = NSButton(title:"保存并应用",target:nil,action:nil)
+    let autoToggle = NSButton(checkboxWithTitle:"自动选择（多选候选）",target:nil,action:nil)
+    let selectFiltered = NSButton(title:"选中筛选",target:nil,action:nil)
     let summary = NSTextField(wrappingLabelWithString:"")
     var chosenGroup: String
     var chosenNode: String
+    var automatic:Bool
+    var candidates:Set<String>
     var measurements: [String:[String:Any]]
     var visible: [String] = []
     var testing = false
@@ -219,16 +231,19 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
     var lastTestText = "复用 Clash 内核最近的延迟记录 · ms 为延迟，不是下载速度"
 
     init(owner:CompanionApp,row:RouteRow) {
-        self.owner=owner;self.row=row;chosenGroup=row.groupValue;chosenNode=row.nodeValue
+        self.owner=owner;self.row=row;chosenGroup=row.groupValue;chosenNode=row.nodeValue;automatic=row.autoEnabled;candidates=Set(row.autoNodes)
         measurements=owner.latest["measurements"] as? [String:[String:Any]] ?? [:]
         super.init()
+        candidates.formIntersection(Set(allNodes))
         view.wantsLayer=true;view.layer?.backgroundColor=NSColor.windowBackgroundColor.cgColor
         let back=NSButton(title:"‹ 返回设置",target:self,action:#selector(back));back.bezelStyle = .rounded;back.frame=NSRect(x:22,y:672,width:120,height:30);view.addSubview(back)
         let reload=NSButton(title:"刷新列表",target:self,action:#selector(refreshList));reload.bezelStyle = .rounded;reload.frame=NSRect(x:754,y:672,width:122,height:30);view.addSubview(reload)
         let names=["antigravity":"Antigravity","gemini":"Gemini","chatgpt":"ChatGPT"]
         view.addSubview(owner.label("\(names[row.key] ?? row.key) · 选择节点",NSRect(x:28,y:627,width:844,height:37),size:26,weight:.semibold))
-        view.addSubview(owner.label("搜索节点、筛选地区，测速后再决定。选择只作用于这个 AI。",NSRect(x:28,y:603,width:844,height:20),size:12,color:.secondaryLabelColor))
+        view.addSubview(owner.label("跟随 Clash 时不启用自动模式。开启后至少多选 2 个候选，只在候选中择优切换。",NSRect(x:28,y:603,width:844,height:20),size:12,color:.secondaryLabelColor))
         view.addSubview(owner.label("代理组",NSRect(x:28,y:579,width:180,height:22),size:12,weight:.medium))
+        autoToggle.frame=NSRect(x:526,y:633,width:346,height:28);autoToggle.target=self;autoToggle.action=#selector(toggleAutomatic);autoToggle.toolTip="先选择一个节点后启用；跟随 Clash 时禁用。核心每 30 秒检测候选，前台退出后继续切换。";view.addSubview(autoToggle)
+        selectFiltered.frame=NSRect(x:650,y:577,width:110,height:34);selectFiltered.target=self;selectFiltered.action=#selector(selectVisible);selectFiltered.bezelStyle = .rounded;view.addSubview(selectFiltered)
         search.placeholderString="搜索名称、国家或地区";search.delegate=self;view.addSubview(search)
         test.target=self;test.action=#selector(testVisible);test.bezelStyle = .rounded;test.frame=NSRect(x:650,y:577,width:226,height:34);view.addSubview(test)
         region.frame=NSRect(x:228,y:535,width:468,height:28);region.selectedSegment=0;region.target=self;region.action=#selector(filtersChanged);view.addSubview(region)
@@ -256,7 +271,7 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
     @objc func filtersChanged() { render() }
     @objc func changeGroup(_ sender:NSButton) {
         if testing { return }
-        chosenGroup=groupNames[sender.tag];chosenNode="";lastTestText="复用 Clash 内核最近的延迟记录 · ms 为延迟，不是下载速度"
+        chosenGroup=groupNames[sender.tag];chosenNode="";automatic=false;candidates=[];lastTestText="复用 Clash 内核最近的延迟记录 · ms 为延迟，不是下载速度"
         for (index,button) in groupButtons.enumerated() { button.contentTintColor=groupNames[index]==chosenGroup ? .controlAccentColor : .secondaryLabelColor }
         render()
     }
@@ -287,11 +302,13 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
         let canvas=FlippedCanvas(frame:NSRect(x:0,y:0,width:634,height:height))
         for (index,name) in names.enumerated() {
             let card=NSView(frame:NSRect(x:(index%2)*318+4,y:(index/2)*88+4,width:306,height:76))
-            card.wantsLayer=true;card.layer?.cornerRadius=9;card.layer?.borderWidth=chosenNode==name ? 1.5 : 0.6
-            card.layer?.borderColor=(chosenNode==name ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
-            card.layer?.backgroundColor=(chosenNode==name ? NSColor.controlAccentColor.withAlphaComponent(0.07) : NSColor.controlBackgroundColor).cgColor
+            let selected=automatic ? !name.isEmpty && candidates.contains(name) : chosenNode==name
+            card.wantsLayer=true;card.layer?.cornerRadius=9;card.layer?.borderWidth=selected ? 1.5 : 0.6
+            card.layer?.borderColor=(selected ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
+            card.layer?.backgroundColor=(selected ? NSColor.controlAccentColor.withAlphaComponent(0.07) : NSColor.controlBackgroundColor).cgColor
             let title=name.isEmpty ? "跟随代理组当前选择" : name
-            let choose=NSButton(title:(chosenNode==name ? "✓ " : "")+title,target:self,action:#selector(chooseNode(_:)))
+            let choose=NSButton(title:(automatic && !name.isEmpty ? "" : selected ? "✓ " : "")+title,target:self,action:#selector(chooseNode(_:)))
+            if automatic && !name.isEmpty { choose.setButtonType(.switch);choose.state=selected ? .on : .off;choose.isEnabled = !isBuiltin(name) }
             choose.frame=NSRect(x:10,y:39,width:286,height:28);choose.isBordered=false;choose.alignment = .left;choose.font = .systemFont(ofSize:13,weight:.medium);choose.lineBreakMode = .byTruncatingTail;choose.toolTip=title;choose.tag=index;card.addSubview(choose)
             var text="尚未测速";var color=NSColor.secondaryLabelColor
             if name.isEmpty { text=owner.groups[resolvedGroup]?["now"] as? String ?? resolvedGroup }
@@ -312,16 +329,36 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
         }
         scroll.documentView=canvas
         scroll.contentView.scroll(to:NSPoint(x:0,y:min(origin.y,CGFloat(max(0,height-410)))));scroll.reflectScrolledClipView(scroll.contentView)
-        summary.stringValue="显示 \(visible.count) / \(allNodes.count) 个节点 · 已选：\(chosenNode.isEmpty ? "跟随代理组" : chosenNode)\n\(lastTestText)"
-        test.title=testing ? "停止测速" : "测当前筛选（\(visible.count)）"
-        apply.isEnabled = !testing && !owner.busy
+        let selectedText=automatic ? "自动选择 · 已选 \(candidates.count) 个候选 · 每 30 秒检测" : "已选：\(chosenNode.isEmpty ? "跟随代理组" : chosenNode)"
+        summary.stringValue="显示 \(visible.count) / \(allNodes.count) 个节点 · \(selectedText)\n\(lastTestText)"
+        test.title=testing ? "停止测速" : automatic ? "测候选（\(candidates.count)）" : "测当前筛选（\(visible.count)）"
+        selectFiltered.isHidden = !automatic;selectFiltered.isEnabled = !testing
+        test.frame=automatic ? NSRect(x:762,y:577,width:114,height:34) : NSRect(x:650,y:577,width:226,height:34)
+        autoToggle.state=automatic ? .on : .off
+        autoToggle.isEnabled = !testing && (automatic || (!chosenNode.isEmpty && !isBuiltin(chosenNode)))
+        apply.isEnabled = !testing && !owner.busy && (!automatic || candidates.count>=2)
         for button in groupButtons { button.isEnabled = !testing }
     }
-    @objc func chooseNode(_ sender:NSButton) { let names=[""]+visible;guard sender.tag<names.count else{return};chosenNode=names[sender.tag];render() }
+    func isBuiltin(_ name:String) -> Bool { ["DIRECT","REJECT","REJECT-DROP","COMPATIBLE","PASS"].contains(name.uppercased()) }
+    @objc func toggleAutomatic() {
+        if testing { return }
+        automatic=autoToggle.state == .on
+        if automatic { if !chosenNode.isEmpty && !isBuiltin(chosenNode) { candidates.insert(chosenNode) };chosenNode="";lastTestText="请多选至少 2 个候选；内核持续测速，断线后只在候选中切换。" }
+        else { chosenNode=allNodes.first(where:{candidates.contains($0)}) ?? "" }
+        render()
+    }
+    @objc func selectVisible() { guard automatic && !testing else{return};candidates.formUnion(visible.filter{!isBuiltin($0)});render() }
+    @objc func chooseNode(_ sender:NSButton) {
+        let names=[""]+visible;guard sender.tag<names.count else{return};let name=names[sender.tag]
+        if name.isEmpty { automatic=false;candidates=[];chosenNode="" }
+        else if automatic { guard !isBuiltin(name) else{return};if candidates.contains(name) { candidates.remove(name) } else { candidates.insert(name) } }
+        else { chosenNode=name }
+        render()
+    }
     @objc func testOne(_ sender:NSButton) { guard !testing && sender.tag>0 && sender.tag<=visible.count else{return};startTests([visible[sender.tag-1]]) }
     @objc func testVisible() {
         if testing { stopping=true;lastTestText="正在停止；本批请求结束后停止测速。";render();return }
-        startTests(visible)
+        startTests(automatic ? allNodes.filter{candidates.contains($0)} : visible)
     }
     func startTests(_ names:[String]) {
         guard !owner.busy && !names.isEmpty else{return}
@@ -345,17 +382,36 @@ final class NodePicker: NSObject, NSSearchFieldDelegate {
         guard !testing && !owner.busy else{return}
         owner.request("status",timeout:35) { data in
             guard self.owner.picker === self else{return}
-            if let data=data { self.owner.latest=data;self.measurements.merge(data["measurements"] as? [String:[String:Any]] ?? [:],uniquingKeysWith:{$1});self.buildGroups();self.lastTestText="节点列表已刷新 · 复用 Clash 内核最近的延迟记录";self.render() }
+            if let data=data { self.owner.latest=data;self.measurements.merge(data["measurements"] as? [String:[String:Any]] ?? [:],uniquingKeysWith:{$1});self.candidates.formIntersection(Set(self.allNodes));self.buildGroups();self.lastTestText="节点列表已刷新 · 复用 Clash 内核最近的延迟记录";self.render() }
         }
     }
     @objc func back() { stopping=true;owner.latest["measurements"]=measurements;owner.returnToSettings() }
     @objc func confirm() {
-        guard !testing && !owner.busy else{return}
-        row.groupValue=chosenGroup;row.nodeValue=chosenNode;owner.dirty=true;owner.populateNodes(row)
+        guard !testing && !owner.busy && (!automatic || candidates.count>=2) else{return}
+        row.groupValue=chosenGroup;row.nodeValue=automatic ? "" : chosenNode;row.autoEnabled=automatic;row.autoNodes=automatic ? allNodes.filter{candidates.contains($0)} : [];owner.dirty=true;owner.populateNodes(row)
         owner.returnToSettings();owner.save()
     }
 }
 
+if CommandLine.arguments.contains("--self-test-auto-ui") {
+    _ = NSApplication.shared
+    let app=CompanionApp()
+    app.latest=["default_group":"PROXY","groups":["PROXY":["now":"A","nodes":["A","B"]]],"measurements":[:]]
+    let row=RouteRow("chatgpt");row.nodeValue="A"
+    let page=NodePicker(owner:app,row:row);app.picker=page
+    precondition(page.autoToggle.isEnabled)
+    page.autoToggle.state = .on;page.toggleAutomatic()
+    precondition(page.automatic && page.candidates==Set(["A"]) && !page.apply.isEnabled)
+    let choice=NSButton();choice.tag=2;page.chooseNode(choice)
+    precondition(page.candidates==Set(["A","B"]) && page.apply.isEnabled)
+    precondition(row.nodeValue=="A" && !row.autoEnabled)
+    choice.tag=0;page.chooseNode(choice)
+    precondition(!page.automatic && page.candidates.isEmpty && page.chosenNode.isEmpty && !page.autoToggle.isEnabled)
+    let other=RouteRow("antigravity");let independent=NodePicker(owner:app,row:other)
+    precondition(!independent.autoToggle.isEnabled && !other.autoEnabled && other.autoNodes.isEmpty)
+    print("Native UI state checks passed: independent pools, multiselect, minimum two, follow disables auto")
+    exit(0)
+}
 if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--write-icon" {
     let image = NSImage(size:NSSize(width:1024,height:1024))
     image.lockFocus()

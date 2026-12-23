@@ -1,45 +1,78 @@
 <div align="center">
 
-# Antigravity Companion
+# AI Proxy
 
-**一个图标打开 AI，三款应用自动代理，胶囊随手可用。**
+**三个 AI，各自选路。关掉系统代理，AI 继续在线。**
 
-Antigravity · Gemini · ChatGPT · macOS · 原生设置 App
+Antigravity · Gemini · ChatGPT · macOS
 
 [![CI](https://github.com/mwjdm/antigravity-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/mwjdm/antigravity-companion/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![macOS](https://img.shields.io/badge/macOS-13%2B-black)](#安装)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![macOS](https://img.shields.io/badge/macOS-13%2B-black)](#开始使用)
 
-[快速开始](#安装) · [功能一览](#它能做什么) · [官方中文模式](#官方中文来了就把更新交还官方) · [实现与配置](docs/architecture.md)
+[下载 App](https://github.com/mwjdm/antigravity-companion/releases/latest) · [开始使用](#开始使用) · [技术说明](docs/architecture.md)
 
 </div>
 
-不必先点一个代理启动器，再去找真正的软件。把 Antigravity、Gemini 和 ChatGPT 固定在 Dock，照常点击，Companion 会在启动时准备代理。运行中始终是原来的 App 图标。
+把真正的 Antigravity、Gemini 和 ChatGPT 固定在 Dock，照常打开。AI Proxy 在后台准备代理；需要选节点、测速或排查连接时，再打开设置 App。
 
-默认只维护三款应用的自动代理，以及 Antigravity 的 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 胶囊。软件更新与中文交给官方，不再查询第三方汉化包。历史增强模式作为可选功能保留在下方。
+前后台独立：**设置窗口可以关，`⌘Q` 也可以退。** 登录电脑后，后台会自动启动，继续照顾这三款 AI。
 
-## 它能做什么
+## 日常用得上的功能
 
-| 你要的体验 | Companion 来处理 |
+| 功能 | 使用体验 |
 | --- | --- |
-| **Dock 只留一个图标** | 固定真正的 App；后台助手不占 Dock，不额外创建启动器。 |
-| **启动就准备代理** | 检测本机代理，必要时启动 Clash Party，并接入临时 TUN 会话。 |
-| **三款 AI，共用一套接管** | Antigravity、Gemini、ChatGPT 共享会话，全部退出后恢复原配置。 |
-| **网站正常访问，AI 继续在线** | 三款 AI 已接管后，可以关闭系统代理，让需要直连的网站按直连规则访问；AI 仍通过 TUN 保持连接。 |
-| **胶囊直接出现在对话框** | 在 Antigravity 主入口启用胶囊所需的本机随机调试端口，更新后重新应用。 |
-| **插件也能自动更新** | 从 agy-capsule 官方仓库检查并更新插件，保留设置。 |
+| **原图标，单图标** | 三款 AI 继续使用原来的 Dock 图标，不为每个软件再放一个启动器。 |
+| **系统代理关了，AI 仍在线** | 通过临时 TUN 和应用分流接管 AI；系统代理开关可以单独关闭，网站沿用自己的直连/代理规则。 |
+| **三个 AI，各选各的** | 每个应用分别设置跟随 Clash、固定节点或自动候选，互不替整个代理组切换节点。 |
+| **节点多，也好找** | 独立节点页面，支持搜索、地区筛选、延迟排序和刷新列表。 |
+| **测速直接复用 Clash** | 读取现有内核的测速记录，也能单测节点、批量测筛选结果或只测候选。 |
+| **候选里自动选路** | 多选节点后优先低延迟，节点失联时在候选列表内自动切换；设置 App 退出后仍运行。 |
+| **连不上也能打开设置** | 页面和设置在本机运行，离线可查看缓存节点、保存待应用设置，并提供修复与日志入口。 |
+| **官方 Anti 与胶囊** | 保留 Google 官方安装包和签名，从 AI Proxy 带参数启动 Anti，插件可以独立更新。 |
 
-### 实测体验：关掉系统代理，三个 AI 也能继续用
+### 网站想直连，AI 又得继续用
 
-有些网站开着系统代理时反而访问异常。实测在 Antigravity、Gemini、ChatGPT 已启动并完成接管后，**关闭系统代理，相关网站恢复正常访问，三个 AI 也能继续联网使用**，不用为了开网页而担心把 AI 一起断网。
+先正常打开 AI 并完成接管，再关闭 Clash 的**系统代理**开关。Clash 内核继续运行，AI 走后台的临时 TUN 分流；不适合代理的网站可以按直连规则访问。
 
-这里关的是代理客户端的“系统代理”开关；客户端与代理核心继续运行，AI 的 TUN 接管仍然保留。具体网站是否直连，沿用你已有的分流规则。
+不需要你手动开 TUN：后台临时启用内核的 TUN，三款 AI 全部退出后恢复原状态。Clash 界面的开关可能不会同步反映临时配置，实际状态以 AI Proxy 面板为准。
 
-**三款应用都保留自动代理；胶囊只用于 Antigravity。默认关闭 Companion 软件更新和第三方汉化。**
+网站是否直连仍由分流规则决定。关闭系统代理不等于关闭 Clash 内核，也不等于所有网站都改走直连。
 
-## 安装
+## 开始使用
 
-需要 macOS 13+、Python 3.9+、已有的 Clash Party / Mihomo。胶囊需要 Node.js 18+。从源码构建 App 时需要 Apple Command Line Tools，构建后打开 App 无需联网或再次编译。
+下载 [最新版本](https://github.com/mwjdm/antigravity-companion/releases/latest) 的 `AI-Proxy-macOS-arm64.zip`，解压后将 **AI Proxy.app** 放入应用程序文件夹并打开。当前成品面向 Apple Silicon Mac。
+
+需要 macOS 13+、Python 3.9+，以及已有的 Clash Party / Mihomo。胶囊更新使用 Node.js 18+。项目不提供节点订阅，继续使用你原有的代理客户端。
+
+首次打开 App 会安装用户级后台助手。之后：
+
+1. 把真正的三个 AI App 固定在 Dock，照常启动。
+2. 需要改节点时，打开 **AI Proxy**。
+3. 选好后点 **保存并应用**。
+4. 设置窗口用完可以直接退出，后台随登录运行。
+
+### 自动选节点
+
+每个 AI 独立操作：进入节点页，先选择一个节点，再开启 **自动选择（多选候选）**。勾选至少两个候选，也可以点 **选中筛选** 批量加入，最后保存。
+
+内核每 30 秒检测候选并优先选择低延迟节点。节点失联后，后续连接会在候选内重新选择；不会临时借用列表外的节点。全部候选不可用时需要等待恢复或自己调整列表。
+
+选择 **跟随代理组当前选择** 会关闭自动模式。延迟测试以毫秒显示，不是下载带宽测速；已经中断的请求不会因为换节点而自动续上。
+
+### 使用 Antigravity 胶囊
+
+在 AI Proxy 点 **启动 Anti（含胶囊）**，通过官方启动参数打开 Antigravity；在 Anti 中启用已有的 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 插件。
+
+如果 Anti 已经运行但没有开启胶囊所需端口，先保存工作并用 `⌘Q` 退出，再点这个按钮。实际运行的仍是原版 Anti，Dock 中只有它自己的图标。
+
+**原版 Dock 图标冷启动不会附带调试参数。** 需要输入框底栏胶囊时，从 AI Proxy 启动；Anti 已启动后，继续点原 Dock 图标即可切回窗口。插件设置保留，并提供独立更新入口。
+
+新版不再修改 Anti 的安装包，也不再汉化、检查/安装 AI 软件更新或重签官方 App。中文和软件更新全部使用官方功能。
+
+## 从源码构建
+
+构建需要 Apple Command Line Tools：
 
 ```sh
 git clone https://github.com/mwjdm/antigravity-companion.git
@@ -48,121 +81,56 @@ python3 src/build_app.py --output "$HOME/Applications/AI Proxy.app"
 open "$HOME/Applications/AI Proxy.app"
 ```
 
-**AI Proxy** 是统一的本机设置入口。首次打开会安装并注册随登录运行的后台助手；平时继续点真正的 **Antigravity / Gemini / ChatGPT** 图标，设置窗口可以关闭。
+已有 AI Proxy 安装可以直接覆盖 App，节点、自动候选和后台配置继续复用。新版会移除退休的汉化和软件更新模块。已经修改过的 Anti 需要从 [官网](https://antigravity.google/download/) 替换一次干净的原版 App；账号、项目和插件数据位于用户目录，不需要删除。
 
-已有早期启动器的用户，先运行 `./companion install --mode official-chinese --migrate` 平滑接管，再打开 AI Proxy。完成接管后，可删除旧的 Gemini Auto Proxy / Antigravity Auto Proxy 启动器。
+仓库沿用原地址，当前代码和发行版已更新为 AI Proxy。
 
-### 在 App 里调整
-
-- **每款 AI 单独选择**：可以跟随已有代理组，也可以从组中选择固定节点。GPT 和 Anti 即使选择同一个组，也可以固定到不同节点；不会替整个代理组切换节点。
-- **独立节点页面**：点击代理组或节点进入选择页，支持搜索、地区筛选、延迟排序、单节点测速与测试当前筛选结果。读取已有 Clash / Mihomo 的延迟记录，测速复用同一内核的 [单节点延迟接口](https://wiki.metacubex.one/api/#proxiesproxies_namedelay)，显示毫秒延迟，不进行带宽下载测试。
-- **自动选择（每个 AI 独立）**：先选一个节点，开启“自动选择”，再勾选至少两个候选，也可用“选中筛选”批量加入。保存后由 Mihomo 自动测速并选择低延迟节点，每 30 秒检测，断线后在候选内重新选择，关闭设置 App 后继续工作。选择“跟随代理组当前选择”会关闭自动模式；三个 AI 的候选列表互不影响，全部候选不可用时也不会转到列表外。切换作用于后续连接，不会续上已经中断的请求。
-- **保存并应用**：本机保存后更新运行中的分流，新连接立即使用新选择。正在运行的请求可能沿用已有连接。
-- **离线仍能打开**：读取本机缓存的节点列表，保存待应用设置；连接恢复后点“修复自动接管”。
-- **修复自动接管**：启动已有代理客户端、恢复后台助手并重建 AI 分流。
-- **胶囊**：单独修复启动支持，或检查并更新插件。
-- **查看日志**：连接异常时直接打开本机日志，无需依赖聊天窗口。
-
-关闭设置 App 不会停止后台助手。Antigravity 应用菜单中的 **代理与胶囊…**（`⌘⌥U`）也可打开此 App，旧进程的入口会在下次启动后刷新。
-
-代理客户端和核心需要继续运行。App 不管理订阅，不包含节点账号，也不接管浏览器。订阅、节点增删仍在原有代理客户端中操作。
-
-### 命令行配置（可选）
-
-```sh
-./companion configure --clash-config "/你的/config.yaml" --proxy-group "你的代理组"
-./companion configure --chatgpt-group "GPT专用" --antigravity-group "Anti专用"
-```
-
-命令行配置后，退出三款 AI 并重新打开，或在 AI Proxy 中点“修复自动接管”。已有组或固定节点被订阅移除时，App 会提示重新选择。
-
-### 日常使用
-
-- **启动应用**：直接点 Dock 原图标。
-- **软件更新和中文**：使用 Antigravity 官方设置。
-- **胶囊插件**：后台维护，也可以在面板中手动更新。
-- **查看工作状态**：运行 `./companion doctor`。
-
-## 官方中文来了，就把更新交还官方
-
-第三方汉化是当前的便利，不应成为将来的负担。这个项目从一开始就把代理、软件更新、汉化和胶囊分开。
-
-已有安装切换到精简模式，执行一次：
-
-```sh
-./companion mode official-chinese
-```
-
-这会**停止 Companion 的软件更新检查和第三方汉化检查**，把软件更新交还官方；自动代理、单图标启动、胶囊和插件更新仍然可用。
-
-如果连胶囊增强也不需要，切成纯代理模式：
-
-```sh
-./companion mode proxy-only
-```
-
-仍需旧版第三方汉化与更新流程时，可选择历史增强模式：
-
-```sh
-./companion mode enhanced
-```
-
-| 模式 | 自动代理 | Companion 软件更新 | 第三方汉化 | 胶囊与插件更新 |
-| --- | :---: | :---: | :---: | :---: |
-| `enhanced` | ✓ | ✓ | ✓ | ✓ |
-| `official-chinese` | ✓ | — | — | ✓ |
-| `proxy-only` | ✓ | — | — | — |
-
-模式切换控制后续行为；已经注入应用的第三方汉化不会被强行移除。需要干净的官方中文界面时，退出后从官网下载原版 App 替换一次即可。详情见 [官方中文迁移](docs/official-chinese.md)。
-
-## 历史增强模式：中文、软件和胶囊怎样配合
-
-- 软件与已安装汉化匹配：不查同版本词条更新。
-- 软件要升级：先找适配目标版本的汉化；源首页已更高版本时，继续找缓存或历史版本。
-- 没有匹配汉化：可以选“等待汉化”，也可以选“仍然更新”，先用官方原版界面；匹配包可用后再提示补装，不跨版本套用旧汉化。
-- 软件升级时：在暂存副本中完成汉化、胶囊兼容处理和签名验证，再等待你退出。
-- 胶囊插件更新有自己的开关和检查流程，不受汉化版本号影响。
-
-汉化候选来自 [liominsb](https://github.com/liominsb/Antigravity-Chinese-Localization)、[qqxpee](https://github.com/qqxpee/antigravity2-cn) 和 [Silas-02](https://github.com/Silas-02/antigravity-desktop-cn)。同等适配版本优先沿用上次成功的来源，首次优先 liominsb。
-
-## 技术细节与适用范围
+## 更多配置与技术细节
 
 <details>
-<summary>展开：启动事件、代理会话、应用补丁与平台验证</summary>
+<summary>展开：后台、兼容性、胶囊参数和签名</summary>
 
-- **启动事件**：一个用户级 LaunchAgent 通过 `NSWorkspace` 监听应用启动和退出，不轮询联网检查版本。它只在相关应用启动时执行工作。
-- **代理**：已有 Clash Party 的 Unix 控制接口负责临时 TUN 配置。保留节点选择；恢复时检查原配置摘要，避免覆盖你在会话期间的新修改。启动事件与首次联网可能存在短暂时间差，代理准备失败会显示提示。
-- **软件来源**：只读官方接口与官网下载页中的 Antigravity **App** 对应架构链接，不把 IDE、CLI 或其他平台版本混入比较。ZIP 核对官方 SHA512；DMG 只读挂载并检查原始 Google 签名，再进入增强流程。
-- **应用修改**：中文汉化和胶囊启动支持会修改 Antigravity 的 ASAR，并进行本地重签名；配置固定代码签名证书后持续沿用该身份，不再保留原包的 Google 签名。Gemini、ChatGPT 的应用文件不修改。
-- **兼容性**：目前已实机验证 Apple Silicon macOS 与 Clash Party。Intel 的版本发现路径和配置已提供，尚未完成 Intel 实机安装验证。其他 Mihomo 客户端可以配置路径与 socket，仍需按其配置格式验证。
-- **调试端口**：胶囊只启用 `127.0.0.1` 随机 CDP 端口。关闭胶囊模块后不再添加补丁，现有补丁需用原版应用替换才能彻底去掉。
-- **数据范围**：仓库不包含应用安装包、汉化包、订阅、代理凭据、用户会话或运行日志。安装后的本机配置与状态位于 `~/Library/Application Support/Antigravity Companion/`。
+- 前台是原生 AppKit 设置 App；后台是独立的用户级 LaunchAgent，通过 NSWorkspace 监听应用启动与退出。
+- 启动 AI 时准备临时 TUN 配置，应用分流优先于原规则。三款 AI 全部退出后恢复原配置与原来的 TUN 状态；配置在期间被用户修改时会保留新配置。
+- 自动候选使用三个独立的 Mihomo URLTest 组，检测和切换由内核负责。代理核心重启后，后台会重新建立接管。
+- 现有 Clash Party 已实机验证。其他 Mihomo 客户端需要配置工作目录与 Unix socket，并确认配置格式兼容。
+- 已验证 Apple Silicon；Intel 可自行构建，尚未做 Intel 实机验证。
+- 胶囊仅通过 `--remote-debugging-address=127.0.0.1 --remote-debugging-port=0` 启动参数接入，使用本机随机端口。不会修改 ASAR、替换官方可执行文件或改动其签名。
+- AI Proxy 自身可使用本机证书签名；公开构建尚未做 Apple 公证。首次使用成品时按 macOS 的本地 App 打开流程操作。签名程序明确拒绝签署 Antigravity 或其他第三方 App。
+- 配置和日志保存在 `~/Library/Application Support/Antigravity Companion/`，沿用原目录以便升级。仓库和发行包不包含代理账号、订阅、用户配置或会话。
 
 </details>
 
-更多配置与状态机见 [架构说明](docs/architecture.md)。Windows 适配另见 [交接说明](docs/windows-handoff.md)，本仓库当前不提供 Windows 安装器。
+非默认客户端可用命令行配置：
 
-## 卸载
+```sh
+./companion configure --clash-config "/你的/config.yaml" --proxy-app "/Applications/你的代理客户端.app"
+./companion configure --proxy-group "你的代理组" --control-socket "/你的/mihomo.sock"
+./companion configure --no-capsule-updates
+./companion doctor
+```
+
+[架构说明](docs/architecture.md) · [Windows 移植交接](docs/windows-handoff.md)
+
+## 卸载与开发
 
 ```sh
 ./companion uninstall
 ```
 
-移除后台助手并恢复代理会话，保留 App、插件和用户数据。软件更新开关会在 Antigravity 退出后交还官方；退出后可再次执行以下命令清理 Companion 自身的数据：
+移除后台助手并恢复代理会话；原来的三个 AI、代理客户端和插件数据保留。再删除 AI Proxy.app 即可。
 
-```sh
-./companion uninstall --purge
-```
-
-## 开发与反馈
+测试与构建检查：
 
 ```sh
 python3 -m unittest discover -s tests -v
-swiftc -O src/observer.swift -o /tmp/companion-observer
+swiftc -O src/DesktopApp.swift -o /tmp/ai-proxy-ui
+/tmp/ai-proxy-ui --self-test-auto-ui
+python3 tests/mihomo_auto_smoke.py /你的/mihomo
 ```
 
-欢迎提交实际使用中的版本、代理客户端和最小复现步骤。提 Issue 前可运行 `./companion doctor`，它不会输出完整代理配置或凭据。
+最后一项在独立临时内核和本机模拟节点上验证低延迟选择、故障切换与恢复，不修改正在使用的代理配置。
 
-感谢汉化包作者与 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 提供的功能。Companion 是将这些能力连接起来的独立社区工具，与 Google、OpenAI 及相关客户端没有官方隶属关系。
+感谢 [Mihomo](https://github.com/MetaCubeX/mihomo) 与 [agy-capsule](https://github.com/Lumidarin/agy-capsule)。这是独立社区项目，与 Google、OpenAI 及代理客户端没有官方隶属关系。
 
 [MIT License](LICENSE)

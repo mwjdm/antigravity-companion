@@ -1,48 +1,26 @@
-from support import Case, make_asar
-from unittest.mock import patch
-import shutil
-import hashlib
+from support import Case
+from unittest.mock import patch,Mock
 import capsule
-import runtime
-from localization import asar_info
-
-
-def contents(path):
-    _, header, base = asar_info(path)
-    raw = path.read_bytes(); result = {}
-    def walk(tree, prefix=''):
-        for name, entry in tree.get('files', {}).items():
-            key = prefix + name
-            if 'files' in entry:
-                walk(entry, key + '/')
-            elif 'offset' in entry:
-                result[key] = raw[base + int(entry['offset']):base + int(entry['offset']) + entry['size']]
-    walk(header)
-    return result, header
 
 class Capsule(Case):
-    def test_packed_files_preserved_and_patch_is_idempotent(self):
-        if not shutil.which('node'):
-            self.skipTest('node not installed')
-        app = self.root / 'app'; archive = app / 'Contents/Resources/app.asar'
-        before = make_asar(archive)
-        self.assertTrue(capsule.patch_app(app, shutil.which('node')))
-        after, header = contents(archive)
-        self.assertEqual([key for key in before if before[key] != after[key]], ['dist/main.js'])
-        entry = header['files']['dist']['files']['main.js']
-        self.assertEqual(entry['integrity']['hash'], hashlib.sha256(after['dist/main.js']).hexdigest())
-        self.assertIn(b'"127.0.0.1"', after['dist/main.js'])
-        data = archive.read_bytes()
-        self.assertFalse(capsule.patch_app(app, shutil.which('node')))
-        self.assertEqual(archive.read_bytes(), data)
-    def test_disabled_capsule_never_modifies_archive(self):
-        value = runtime.config(); value['features']['capsule'] = False; runtime.save_config(value)
-        with patch.object(capsule, 'check_patch') as check:
-            self.assertFalse(capsule.patch_app(self.root / 'not-an-app'))
-            self.assertTrue(capsule.ensure_capsule('', lambda _: None))
-            check.assert_not_called()
-    def test_disabled_plugin_updates_do_not_run_git(self):
-        value = runtime.config(); value['features']['capsule_updates'] = False; runtime.save_config(value)
-        with patch.object(capsule.subprocess, 'run') as run:
-            capsule.plugin_update('', lambda _: None)
+    def test_launch_passes_arguments_without_modifying_application(self):
+        app=self.root/'Antigravity.app';app.mkdir()
+        with patch.object(capsule,'app_path',return_value=app),patch.object(capsule,'pids',return_value=[]),patch.object(capsule.subprocess,'run') as run:
+            capsule.launch()
+        args=run.call_args.args[0]
+        self.assertEqual(args[:3],['/usr/bin/open','-a',str(app)])
+        self.assertIn('--remote-debugging-port=0',args);self.assertIn('--remote-debugging-address=127.0.0.1',args)
+        self.assertEqual(list(app.iterdir()),[])
+    def test_running_without_debugging_requires_safe_user_quit(self):
+        app=self.root/'Antigravity.app';app.mkdir()
+        with patch.object(capsule,'app_path',return_value=app),patch.object(capsule,'pids',return_value=[42]),patch.object(capsule,'debug_ready',return_value=False),patch.object(capsule.subprocess,'run') as run:
+            with self.assertRaisesRegex(RuntimeError,'⌘Q'):capsule.launch()
             run.assert_not_called()
+    def test_stale_debug_port_cannot_report_ready(self):
+        path=self.root/'Library/Application Support/Antigravity/DevToolsActivePort';path.parent.mkdir(parents=True);path.write_text('54321\n/old-id')
+        with patch.object(capsule.Path,'home',return_value=self.root),patch.object(capsule,'pids',return_value=[42]),patch.object(capsule.subprocess,'run',return_value=Mock(stdout='p99\n')):
+            self.assertFalse(capsule.debug_ready())
+    def test_listener_must_belong_to_current_antigravity(self):
+        path=self.root/'Library/Application Support/Antigravity/DevToolsActivePort';path.parent.mkdir(parents=True);path.write_text('54321\n/current')
+        with patch.object(capsule.Path,'home',return_value=self.root),patch.object(capsule,'pids',return_value=[42]),patch.object(capsule.subprocess,'run',return_value=Mock(stdout='p42\n')):
+            self.assertTrue(capsule.debug_ready())

@@ -103,8 +103,8 @@ def status():
         session = proxy.watcher_alive(item['watcher']) and item['socket'] == proxy.core_socket()
     except Exception: pass
     try:
-        from capsule import check_patch
-        capsule_ready = check_patch(app_path())
+        from capsule import debug_ready
+        capsule_ready = debug_ready()
     except Exception: capsule_ready = False
     try:
         plugin = json.loads((Path(settings['paths']['plugin_root']).expanduser() / 'agy-capsule/plugin.json').read_text()).get('version', '')
@@ -229,14 +229,9 @@ def main():
         with (ROOT / 'settings.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX); result = save_routes(request)
     elif action == 'repair': result = repair()
-    elif action == 'capsule_repair':
-        from capsule import ensure_capsule
-        from worker import endpoint
-        with (ROOT/'update.lock').open('a') as lock:
-            try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            except BlockingIOError: raise RuntimeError('已有胶囊维护任务运行，请完成后重试。')
-            repaired=ensure_capsule(endpoint() or '', log)
-        result={'message':'胶囊启动支持已就绪。' if repaired else '已暂缓胶囊启动修复；保存任务后可再次点击。'}
+    elif action == 'capsule_launch':
+        from capsule import launch
+        result=launch()
     elif action == 'capsule_update':
         from capsule import plugin_update
         from worker import endpoint

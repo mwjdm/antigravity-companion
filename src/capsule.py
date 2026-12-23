@@ -1,60 +1,29 @@
-"""Local startup compatibility patch and trusted agy-capsule updates."""
-import copy,fcntl,hashlib,json,os,shutil,struct,subprocess,tempfile,time
+"""Upstream capsule updates and parameter-based launching; never modify an app."""
+import fcntl,json,os,shutil,subprocess,tempfile,time
 from pathlib import Path
 from runtime import ROOT, enabled, app_path, node_path, config
-MARKER='// AI Dock Proxy: capsule CDP v2'
-PATCH='''// AI Dock Proxy: capsule CDP v2
-require("electron").app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");
-require("electron").app.commandLine.appendSwitch("remote-debugging-port", "0");
-'''
-PATCH += '\ntry { require(' + json.dumps(str(ROOT / 'control_center.cjs')) + '); } catch (error) { console.error("Companion panel:", error.message); }\n'
+from app_support import pids
 
 
-def patch_app(app, node=None):
- if not enabled('capsule'):return False
- node = node or node_path()
- from asar import asar_info
- app=Path(app);p=app/'Contents/Resources/app.asar';package,header,base=asar_info(p)
- main=package.get('main')
- if main not in ('dist/main.js','./dist/main.js'):raise ValueError('未知 Antigravity 主入口，停止胶囊补丁')
- e=header['files']['dist']['files']['main.js']
- raw=p.read_bytes();code=raw[base+int(e['offset']):base+int(e['offset'])+e['size']].decode()
- if MARKER in code:return False
- if 'require("electron")' not in code or '.whenReady()' not in code:raise ValueError('Electron 入口变化，需检查胶囊兼容性')
- text=code.replace('"use strict";', '"use strict";\n'+PATCH,1)
- if text==code:raise ValueError('主入口缺少已知注入点')
- with tempfile.TemporaryDirectory() as tmp:
-  script=Path(tmp)/'main.js';script.write_text(text)
-  subprocess.run([node,'--check',str(script)],check=True,capture_output=True,timeout=10)
- header=copy.deepcopy(header);chunks=[];offset=0
- def walk(tree,prefix=''):
-  nonlocal offset
-  for name,entry in tree.get('files',{}).items():
-   path=prefix+name
-   if 'files' in entry:walk(entry,path+'/')
-   elif 'offset' in entry and not entry.get('unpacked'):
-    content=text.encode() if path=='dist/main.js' else raw[base+int(entry['offset']):base+int(entry['offset'])+entry['size']]
-    if len(content)!=(len(text.encode()) if path=='dist/main.js' else entry['size']):raise ValueError('ASAR 内容不完整')
-    entry.update(offset=str(offset),size=len(content));offset+=len(content);chunks.append(content)
-    if path=='dist/main.js' and 'integrity' in entry:
-     block=entry['integrity'].get('blockSize',4194304)
-     entry['integrity']={'algorithm':'SHA256','hash':hashlib.sha256(content).hexdigest(),'blockSize':block,'blocks':[hashlib.sha256(content[i:i+block]).hexdigest() for i in range(0,len(content),block)]}
- walk(header)
- encoded=json.dumps(header,ensure_ascii=False,separators=(',',':')).encode();payload=4+len(encoded);padding=(-payload)%4
- inner=struct.pack('<II',payload+padding,len(encoded))+encoded+b'\0'*padding
- temporary=p.with_suffix('.capsule-stage')
- try:
-  temporary.write_bytes(struct.pack('<II',4,len(inner))+inner+b''.join(chunks))
-  assert asar_info(temporary)[0]['version']==package['version']
-  os.chmod(temporary,p.stat().st_mode);temporary.replace(p)
- finally:
-  temporary.unlink(missing_ok=True)
- return True
+def debug_ready():
+    """A stale port file is insufficient: confirm the current app owns its listener."""
+    path=Path.home()/'Library/Application Support/Antigravity/DevToolsActivePort'
+    try:
+        port=int(path.read_text().splitlines()[0])
+        if not 1<=port<=65535:return False
+        result=subprocess.run(['/usr/sbin/lsof','-nP','-a','-iTCP:'+str(port),'-sTCP:LISTEN','-Fp'],capture_output=True,text=True,timeout=5)
+        listeners={int(line[1:]) for line in result.stdout.splitlines() if line.startswith('p') and line[1:].isdigit()}
+        return bool(listeners.intersection(pids()))
+    except (OSError,ValueError,IndexError):return False
 
-def check_patch(app):
- from asar import asar_info
- p=Path(app)/'Contents/Resources/app.asar';_,h,base=asar_info(p);e=h['files']['dist']['files']['main.js']
- with p.open('rb') as f:f.seek(base+int(e['offset']));return MARKER.encode() in f.read(e['size'])
+
+def launch():
+    if not app_path().is_dir():raise RuntimeError('未找到 Antigravity，请先安装官方 App。')
+    if pids() and not debug_ready():
+        raise RuntimeError('请保存并用 ⌘Q 退出 Antigravity，再点“启动 Anti（含胶囊）”。官方 App 无需补丁或重签名。')
+    subprocess.run(['/usr/bin/open','-a',str(app_path()),'--args','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0'],capture_output=True,check=True,timeout=15)
+    return {'message':'已使用官方 App 启动参数打开 Antigravity，底栏胶囊由原插件提供。'}
+
 
 def plugin_update(proxy,log):
  """One bounded check per Antigravity start; never touch the user's source checkout."""
@@ -100,46 +69,3 @@ def plugin_update(proxy,log):
     p=statefile.with_suffix('.tmp');p.write_text(json.dumps(state,indent=2));p.replace(statefile)
     log('agy-capsule auto-updated: '+str(manifest.get('version'))+' / '+sha[:12])
   except Exception as error:log('agy-capsule update skipped; installed plugin retained: '+str(error))
-
-def sign_app(app):
- import plistlib
- app=Path(app);p=app/'Contents/Info.plist';d=plistlib.loads(p.read_bytes())
- archive=app/'Contents/Resources/app.asar'
- with archive.open('rb') as f:
-  n=struct.unpack('<4I',f.read(16))[3];h=hashlib.sha256(f.read(n)).hexdigest()
- if 'Resources/app.asar' in d.get('ElectronAsarIntegrity',{}):
-  d['ElectronAsarIntegrity']['Resources/app.asar'].update(algorithm='SHA256',hash=h);p.write_bytes(plistlib.dumps(d,sort_keys=False))
- for attr in ['com.apple.FinderInfo','com.apple.ResourceFork']:
-  subprocess.run(['/usr/bin/xattr','-dr',attr,str(app)],capture_output=True,timeout=15)
- from signing import sign
- sign(app)
-
-
-def ensure_capsule(proxy,log):
- """Repair an unpatched app only on an explicit, safe quit confirmation."""
- if not enabled('capsule'):return True
- app=app_path()
- if check_patch(app):return True
- from update_check import run,dialog,running,prune_backups,version
- with tempfile.TemporaryDirectory(prefix='.capsule-repair-',suffix='.noindex',dir=app.parent) as tmp:
-  stage=Path(tmp)/'Antigravity.app';original_version=version()
-  run(['/usr/bin/ditto',str(app),str(stage)],timeout=90)
-  patch_app(stage);sign_app(stage)
-  log('Capsule startup patch prepared and signature verified for '+original_version)
-  answer=dialog('胶囊启动兼容补丁已准备完成。\n请保存工作，用 ⌘Q 完全退出 Antigravity，然后点“已退出，继续”。\n完成后会用原版图标启动，无需插件快捷方式。',('取消','下次再说','已退出，继续'),seconds=120)
-  if answer!='已退出，继续' or running():
-   log('Capsule patch install deferred; live app untouched');return False
-  if not enabled('capsule'):return False
-  if version()!=original_version:raise RuntimeError('应用版本改变，请下次重试')
-  backup=ROOT/'previous-app.noindex';backup.mkdir(exist_ok=True)
-  old=backup/('Antigravity-'+original_version+'-'+str(time.time_ns())+'.rollback')
-  app.rename(old)
-  try:
-   stage.rename(app)
-   env=dict(os.environ,HTTP_PROXY=proxy,HTTPS_PROXY=proxy,ALL_PROXY=proxy)
-   run(['/usr/bin/open','-a',str(app)],env=env)
-  except BaseException:
-   if app.exists():app.rename(Path(tmp)/'failed.app')
-   old.rename(app);raise
-  prune_backups(old);log('Capsule startup patch installed: '+original_version)
-  return True

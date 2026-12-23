@@ -23,12 +23,11 @@ try:
                 shutil.copy2(path, temporary); temporary.replace(target)
         marker.write_text(digest)
     sys.path.insert(0, str(root))
-    from runtime import config, save_config, PROFILES
+    from runtime import config, save_config
     fresh = not (root / 'config.json').exists()
     if fresh:
         settings = config()
-        settings['features'].update(PROFILES['official-chinese'])
-        settings.update(mode='official-chinese', python=sys.executable, installed=True)
+        settings.update(python=sys.executable, installed=True)
         save_config(settings)
     settings=config()
     if not Path(settings.get('python','')).is_file():
@@ -39,6 +38,8 @@ try:
         for candidate in ('/opt/homebrew/bin/node','/usr/local/bin/node'):
             if Path(candidate).is_file(): settings['node']=candidate;break
     save_config(settings)
+    from companion import RETIRED
+    for name in RETIRED:(root/name).unlink(missing_ok=True)
     label = 'io.github.antigravity-companion'
     agent = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
     if not agent.exists():

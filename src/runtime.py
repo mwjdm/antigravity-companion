@@ -2,7 +2,6 @@
 import copy
 import json
 import os
-import platform
 import shutil
 import sys
 from pathlib import Path
@@ -11,10 +10,8 @@ ROOT = Path(os.environ.get('ANTIGRAVITY_COMPANION_HOME', Path.home() / 'Library/
 ROOT.mkdir(parents=True, exist_ok=True)
 CONFIG_FILE = ROOT / 'config.json'
 LOG = ROOT / 'companion.log'
-ARCH = 'darwin-arm' if platform.machine() == 'arm64' else 'darwin-x64'
-CHANNEL = 'latest-arm64-mac.yml' if ARCH == 'darwin-arm' else 'latest-x64-mac.yml'
 DEFAULTS = {
-    'features': {'proxy': True, 'updates': True, 'localization': True, 'capsule': True, 'capsule_updates': True},
+    'features': {'proxy': True, 'capsule_updates': True},
     'paths': {'antigravity': '/Applications/Antigravity.app', 'gemini': '/Applications/Gemini.app',
               'chatgpt': '/Applications/ChatGPT.app', 'clash': '/Applications/Clash Party.app',
               'clash_config': str(Path.home() / 'Library/Application Support/mihomo-party/work/config.yaml'),
@@ -27,11 +24,6 @@ DEFAULTS = {
     'app_proxy_auto': {},
     'control_socket': '',
 }
-PROFILES = {
-    'enhanced': {'updates': True, 'localization': True, 'capsule': True, 'capsule_updates': True},
-    'official-chinese': {'updates': False, 'localization': False, 'capsule': True, 'capsule_updates': True},
-    'proxy-only': {'updates': False, 'localization': False, 'capsule': False, 'capsule_updates': False},
-}
 
 def config():
     value = copy.deepcopy(DEFAULTS)
@@ -42,6 +34,8 @@ def config():
                 value[key].update(item)
             else:
                 value[key] = item
+    value['features']={key:value['features'].get(key,True) for key in ('proxy','capsule_updates')}
+    value.pop('mode',None)
     return value
 
 

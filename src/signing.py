@@ -1,5 +1,5 @@
-"""Consistent user-selected signing identity across local application updates."""
-import json,re,subprocess
+"""Sign AI Proxy builds only; keep third-party vendor signatures intact."""
+import json,re,subprocess,plistlib
 from pathlib import Path
 try:
     from runtime import ROOT
@@ -7,6 +7,9 @@ except ImportError:
     ROOT = Path(__file__).resolve().parent
 
 def sign(app):
+    info=Path(app)/'Contents/Info.plist'
+    if not info.exists() or plistlib.loads(info.read_bytes()).get('CFBundleIdentifier')!='io.github.antigravity-companion.desktop':
+        raise ValueError('仅签署 AI Proxy 自身；禁止重签 Antigravity 或其他官方应用')
     path = ROOT / 'signing.json'
     options = json.loads(path.read_text()) if path.exists() else {}
     identity = options.get('identity', '-')
@@ -25,4 +28,4 @@ def sign(app):
         details = subprocess.run(['/usr/bin/codesign','-d','-r-',str(app)],capture_output=True,text=True,check=True,timeout=15)
         requirement = details.stdout + details.stderr
         if identity.lower() not in requirement.lower() or 'cdhash' in requirement.lower():
-            raise RuntimeError('签名身份未稳定绑定证书，拒绝提交此更新')
+            raise RuntimeError('签名身份未稳定绑定证书，拒绝提交此构建')

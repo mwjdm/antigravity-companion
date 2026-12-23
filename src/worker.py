@@ -41,13 +41,13 @@ def restore_official_updates():
     pending = ROOT / 'restore-official-updates.json'
     if not pending.exists():
         return
-    from update_check import running
+    from app_support import running
     if running():
         return
     path = Path.home() / 'Library/Application Support/Antigravity/app_storage.json'
     if path.exists():
         settings = json.loads(path.read_text())
-        settings['autoCheckForUpdates'] = 'false' if enabled('updates') else 'true'
+        settings['autoCheckForUpdates'] = 'true'
         temporary = path.with_suffix('.companion-tmp')
         temporary.write_text(json.dumps(settings, ensure_ascii=False, indent=2))
         temporary.replace(path)
@@ -56,21 +56,11 @@ def restore_official_updates():
 
 
 def maintenance(proxy):
-    """Capsule is independent of software updates and third-party localization."""
-    from capsule import ensure_capsule, plugin_update
-    try:
-        if enabled('capsule'):
-            with (ROOT / 'update.lock').open('a') as update_lock:
-                try:
-                    fcntl.flock(update_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    log('Capsule patch check deferred while software updater owns installation')
-                else:
-                    ensure_capsule(proxy, log)
-        if enabled('capsule_updates'):
-            plugin_update(proxy, log)
-    except Exception as error:
-        log('Capsule maintenance failed: ' + str(error))
+    """Only the plugin is maintained; vendor application files stay untouched."""
+    if not enabled('capsule_updates'):return
+    from capsule import plugin_update
+    try:plugin_update(proxy,log)
+    except Exception as error:log('Capsule update failed: '+str(error))
 
 
 def prepare(name, event):
@@ -88,7 +78,7 @@ def prepare(name, event):
                 if proxy:
                     break
         if not proxy:
-            raise RuntimeError('请确认代理客户端已启动，并启用本机 HTTP/HTTPS 系统代理。')
+            raise RuntimeError('请确认代理客户端已启动并提供本机 HTTP 代理端口。')
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('proxy_session.py')), 'ensure'],
                                 capture_output=True, text=True, timeout=40)
         if result.returncode:
@@ -99,10 +89,7 @@ def prepare(name, event):
     proxy = proxy or ''
     # Different locks and processes: plugin downloads cannot block software discovery.
     with (ROOT / 'companion.log').open('a') as out:
-        if enabled('updates'):
-            subprocess.Popen([sys.executable, str(Path(__file__).with_name('update_check.py')), proxy],
-                             stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
-        if enabled('capsule') or enabled('capsule_updates'):
+        if enabled('capsule_updates'):
             subprocess.Popen([sys.executable, str(Path(__file__)), name, 'maintenance', proxy],
                              stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
 
@@ -123,7 +110,7 @@ def main():
         except Exception as error:
             log('Preparation failed: ' + str(error))
             subprocess.run(['/usr/bin/osascript', '-e',
-                            'on run argv\ndisplay alert "Antigravity Companion" message (item 1 of argv)\nend run',
+                            'on run argv\ndisplay alert "AI Proxy" message (item 1 of argv)\nend run',
                             str(error)], capture_output=True, timeout=60)
 
 if __name__ == '__main__':

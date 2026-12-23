@@ -87,9 +87,9 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         view.addSubview(label("固定节点或自动候选只用于对应 AI；跟随 Clash 则沿用客户端的节点选择。",NSRect(x: 28,y: 268,width: 844,height: 21),size: 12,color: .secondaryLabelColor))
         line(250)
         view.addSubview(label("Antigravity 胶囊",NSRect(x: 28,y: 212,width: 230,height: 23),size: 15,weight: .semibold))
-        capsule.frame = NSRect(x: 28,y: 184,width: 515,height: 23); capsule.font = .systemFont(ofSize: 12);capsule.textColor = .secondaryLabelColor;view.addSubview(capsule)
-        _ = button("修复胶囊启动",NSRect(x: 552,y: 197,width: 142,height: 36),#selector(repairCapsule))
-        _ = button("检查并更新胶囊",NSRect(x: 700,y: 197,width: 172,height: 36),#selector(updateCapsule))
+        capsule.frame = NSRect(x: 28,y: 184,width: 480,height: 23); capsule.font = .systemFont(ofSize: 12);capsule.textColor = .secondaryLabelColor;view.addSubview(capsule)
+        _ = button("启动 Anti（含胶囊）",NSRect(x: 518,y: 197,width: 190,height: 36),#selector(launchCapsule))
+        _ = button("更新胶囊插件",NSRect(x: 714,y: 197,width: 158,height: 36),#selector(updateCapsule))
         line(165)
         _ = button("刷新状态",NSRect(x: 23,y: 115,width: 104,height: 34),#selector(refresh))
         _ = button("打开代理客户端",NSRect(x: 133,y: 115,width: 157,height: 34),#selector(openProxy))
@@ -185,7 +185,7 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
             row.groupValue=appGroups[row.key] ?? "";row.nodeValue=nodes[row.key] ?? "";populateNodes(row)
         }
         let plugin = data["plugin"] as? String ?? ""
-        capsule.stringValue = "\(plugin.isEmpty ? "尚未安装" : "v"+plugin) · \(data["capsule_ready"] as? Bool == true ? "单图标启动已就绪" : "启动支持待检查") · 软件更新与中文交给官方"
+        capsule.stringValue = "\(plugin.isEmpty ? "尚未安装" : "v"+plugin) · \(data["capsule_ready"] as? Bool == true ? "胶囊启动已就绪" : "请从左侧按钮启动以启用胶囊") · 软件更新与中文交给官方"
         if data["pending"] as? Bool == true { message.stringValue = "有已保存但待应用的设置。连接代理后，点“修复自动接管”。" }
         else if !online { message.stringValue = data["message"] as? String ?? "代理未连接" }
     }
@@ -196,7 +196,7 @@ final class CompanionApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         request("save",payload:["groups":groupValues,"nodes":nodeValues,"auto":autoValues]) { data in if data != nil { self.dirty = false;self.refresh() } }
     }
     @objc func repair() { if dirty { message.stringValue = "请先保存分流设置，再修复自动接管。";return };request("repair") { data in if data != nil { self.refresh() } } }
-    @objc func repairCapsule() { request("capsule_repair",timeout:360) { data in if data != nil && !self.dirty { self.refresh() } } }
+    @objc func launchCapsule() { request("capsule_launch",timeout:360) { data in if data != nil && !self.dirty { self.refresh() } } }
     @objc func updateCapsule() { request("capsule_update",timeout:360) { data in if data != nil && !self.dirty { self.refresh() } } }
     @objc func openProxy() { let path = latest["proxy_app"] as? String ?? "/Applications/Clash Party.app";NSWorkspace.shared.open(URL(fileURLWithPath:path)) }
     @objc func openLog() { NSWorkspace.shared.open(runtimeRoot.appendingPathComponent("companion.log")) }

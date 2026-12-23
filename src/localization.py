@@ -267,8 +267,8 @@ class Localizer:
             plist.write_bytes(plistlib.dumps(data, sort_keys=False))
         for attribute in ('com.apple.FinderInfo', 'com.apple.ResourceFork'):
             subprocess.run(['/usr/bin/xattr', '-dr', attribute, str(app)], capture_output=True, timeout=15)
-        subprocess.run(['/usr/bin/codesign', '--force', '--deep', '--sign', '-', str(app)], capture_output=True, timeout=60, check=True)
-        subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)], capture_output=True, timeout=60, check=True)
+        from signing import sign
+        sign(app)
 
     def commit(self, c):
         state = dict(c, cache_key=self.key(c), installed_at=time.time())

@@ -14,3 +14,5 @@ config.json
 *-state.json
 prepared-update.json
 build/
+
+signing.json

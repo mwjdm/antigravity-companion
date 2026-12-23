@@ -111,8 +111,9 @@ def sign_app(app):
   d['ElectronAsarIntegrity']['Resources/app.asar'].update(algorithm='SHA256',hash=h);p.write_bytes(plistlib.dumps(d,sort_keys=False))
  for attr in ['com.apple.FinderInfo','com.apple.ResourceFork']:
   subprocess.run(['/usr/bin/xattr','-dr',attr,str(app)],capture_output=True,timeout=15)
- subprocess.run(['/usr/bin/codesign','--force','--deep','--sign','-',str(app)],capture_output=True,check=True,timeout=60)
- subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],capture_output=True,check=True,timeout=60)
+ from signing import sign
+ sign(app)
+
 
 def ensure_capsule(proxy,log):
  """Repair an unpatched app only on an explicit, safe quit confirmation."""

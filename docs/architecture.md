@@ -91,3 +91,16 @@ LaunchAgent：`~/Library/LaunchAgents/io.github.antigravity-companion.plist`。
 ## 卸载范围
 
 卸载移除自己的 LaunchAgent 并恢复代理会话；不删除官方 App、agy-capsule 插件或其用户设置。`--purge` 只清理固定的 Companion 数据目录。仍有活跃设置交接时暂留数据，待 App 退出后再次清理。
+
+## 跨版本保留签名身份
+
+默认的 ad-hoc 签名以 cdhash 作为身份，应用内容变化可能导致 macOS 权限重新授权。已有本地代码签名证书时，可选择稳定身份：
+
+```sh
+security find-identity -v -p codesigning
+./companion configure --sign-identity 证书的40位SHA1指纹
+```
+
+证书和私钥保留在用户钥匙串，仓库不保存或分发私钥。只在本机 signing.json 中记录证书指纹（0600，已加入 gitignore）。汉化、胶囊和后续更新统一通过 signing.py 签名；配置证书丢失或失效时停止安装，不悄悄回退为临时签名。
+
+签名保留应用标识、entitlements 和 flags；验证指定要求绑定所选证书且不再是 cdhash。第一次从旧身份迁移，通常仍需用户在系统设置中重新授权。macOS 自身的权限策略、手动安装原版、证书更换等仍可能要求再次授权；本项目不读写或绕过 TCC 权限数据库。

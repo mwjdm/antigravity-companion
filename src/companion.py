@@ -48,6 +48,12 @@ def configure(args):
         item = getattr(args, arg, None)
         if item is not None:
             value['paths'][key] = str(Path(item).expanduser())
+    identity = getattr(args, 'sign_identity', None)
+    if identity is not None:
+        import re
+        if not re.fullmatch(r'[0-9A-Fa-f]{40}', identity):raise ValueError('请提供有效代码签名证书的 40 位 SHA1 指纹')
+        path = ROOT / 'signing.json'
+        path.write_text(json.dumps({'identity': identity}, indent=2));path.chmod(0o600)
     save_config(value)
     return value
 
@@ -239,6 +245,7 @@ def main():
         sub = commands.add_parser(command)
         for flag in ('proxy-group', 'node', 'control-socket', 'clash-config', 'proxy-app', 'antigravity'):
             sub.add_argument('--' + flag)
+        sub.add_argument('--sign-identity', help='持久使用钥匙串中的代码签名证书 SHA1 指纹')
         if command == 'install':
             sub.add_argument('--mode', choices=PROFILES)
             sub.add_argument('--migrate', action='store_true')

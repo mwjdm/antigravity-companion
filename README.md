@@ -4,7 +4,7 @@
 
 **一个图标打开 AI，三款应用自动代理，胶囊随手可用。**
 
-Antigravity · Gemini · ChatGPT · macOS
+Antigravity · Gemini · ChatGPT · macOS · 原生设置 App
 
 [![CI](https://github.com/mwjdm/antigravity-companion/actions/workflows/ci.yml/badge.svg)](https://github.com/mwjdm/antigravity-companion/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -39,47 +39,40 @@ Antigravity · Gemini · ChatGPT · macOS
 
 ## 安装
 
-需要 macOS 13+、Python 3.9+ 和 Apple Command Line Tools。启用汉化或胶囊还需要 Node.js 18+。代理部分使用已有的 Clash Party / Mihomo，沿用你选择的节点。
+需要 macOS 13+、Python 3.9+、已有的 Clash Party / Mihomo。胶囊需要 Node.js 18+。从源码构建 App 时需要 Apple Command Line Tools，构建后打开 App 无需联网或再次编译。
 
 ```sh
 git clone https://github.com/mwjdm/antigravity-companion.git
 cd antigravity-companion
-./companion install --mode official-chinese
+python3 src/build_app.py --output "$HOME/Applications/AI Proxy.app"
+open "$HOME/Applications/AI Proxy.app"
 ```
 
-装好后，把真正的 **Antigravity / Gemini / ChatGPT** 固定在 Dock，正常点击即可。首次安装 agy-capsule 后，在 Antigravity 的 **Plugins** 面板中启用它；需要应用启动兼容补丁时，Companion 会先准备副本，再请你保存退出。
+**AI Proxy** 是统一的本机设置入口。首次打开会安装并注册随登录运行的后台助手；平时继续点真正的 **Antigravity / Gemini / ChatGPT** 图标，设置窗口可以关闭。
 
-如果你的代理配置不在 Clash Party 默认目录，或者使用不同的代理组：
+已有早期启动器的用户，先运行 `./companion install --mode official-chinese --migrate` 平滑接管，再打开 AI Proxy。完成接管后，可删除旧的 Gemini Auto Proxy / Antigravity Auto Proxy 启动器。
+
+### 在 App 里调整
+
+- **每款 AI 单独选择**：可以跟随已有代理组，也可以从组中选择固定节点。GPT 和 Anti 即使选择同一个组，也可以固定到不同节点；不会替整个代理组切换节点。
+- **保存并应用**：本机保存后更新运行中的分流，新连接立即使用新选择。正在运行的请求可能沿用已有连接。
+- **离线仍能打开**：读取本机缓存的节点列表，保存待应用设置；连接恢复后点“修复自动接管”。
+- **修复自动接管**：启动已有代理客户端、恢复后台助手并重建 AI 分流。
+- **胶囊**：单独修复启动支持，或检查并更新插件。
+- **查看日志**：连接异常时直接打开本机日志，无需依赖聊天窗口。
+
+关闭设置 App 不会停止后台助手。Antigravity 应用菜单中的 **代理与胶囊…**（`⌘⌥U`）也可打开此 App，旧进程的入口会在下次启动后刷新。
+
+代理客户端和核心需要继续运行。App 不管理订阅，不包含节点账号，也不接管浏览器。订阅、节点增删仍在原有代理客户端中操作。
+
+### 命令行配置（可选）
 
 ```sh
 ./companion configure --clash-config "/你的/config.yaml" --proxy-group "你的代理组"
+./companion configure --chatgpt-group "GPT专用" --antigravity-group "Anti专用"
 ```
 
-只想要启动自动代理？安装时就可以选：
-
-```sh
-./companion install --mode proxy-only
-```
-
-依赖尚未准备好时，可先安装 Python / Node，并按系统提示安装 Command Line Tools：
-
-```sh
-xcode-select --install
-```
-
-### 同一个 App 的可视化面板
-
-在 Antigravity 的应用菜单中选择 **代理与胶囊…**，或按 **⌘⌥U**，查看三款应用的代理会话、胶囊启动支持与插件版本，并手动更新胶囊。面板仍是 Antigravity 自己的窗口，不新增 Dock 图标。旧进程的菜单名称会在下次启动刷新。
-
-### 各应用使用不同节点
-
-可以让 GPT、Antigravity 和 Gemini 分别使用已有的 Mihomo 代理组，再在代理客户端为各组选择不同节点：
-
-```sh
-./companion configure --chatgpt-group "GPT专用" --antigravity-group "Anti专用" --gemini-group "默认代理"
-```
-
-组名必须已经存在。配置后，正常退出三款应用并重新打开，新的会话即会使用新分流。未单独设置的应用沿用公共 `--proxy-group`；不自动替你选择或切换节点。Mihomo 需要使用规则模式，各组才能分别生效。
+命令行配置后，退出三款 AI 并重新打开，或在 AI Proxy 中点“修复自动接管”。已有组或固定节点被订阅移除时，App 会提示重新选择。
 
 ### 日常使用
 

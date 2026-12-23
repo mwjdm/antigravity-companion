@@ -23,6 +23,7 @@ DEFAULTS = {
     'node': shutil.which('node') or '',
     'proxy_group': 'auto',
     'app_proxy_groups': {},
+    'app_proxy_nodes': {},
     'control_socket': '',
 }
 PROFILES = {

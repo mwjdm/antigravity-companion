@@ -79,7 +79,15 @@ def prepare():
   'chatgpt':['ChatGPT','ChatGPT Helper','ChatGPT Helper (Renderer)','ChatGPT Helper (GPU)','Codex (Aperitif)','Codex (Aperitif Renderer)'],
   'gemini':['Gemini'],
   'antigravity':['Antigravity','Antigravity Helper','Antigravity Helper (Renderer)','Antigravity Helper (GPU)']}
- rules=['PROCESS-NAME,'+name+','+select_group(s,app) for app,names in families.items() for name in names]
+ nodes=config().get('app_proxy_nodes',{})
+ available=api(core_socket(),route='/proxies').get('proxies',{}) if any(nodes.values()) else {}
+ targets={}
+ for app in families:
+  target=nodes.get(app) or select_group(s,app)
+  if nodes.get(app) and target not in available:raise RuntimeError('指定节点已失效，请在 Companion 中重新选择：'+target)
+  if any(c in target for c in (',','\n','\r')):raise RuntimeError('代理名称包含无法用于分流规则的字符')
+  targets[app]=target
+ rules=['PROCESS-NAME,'+name+','+targets[app] for app,names in families.items() for name in names]
  if '\nrules:\n' not in s:raise RuntimeError('无法识别 Clash rules 配置。')
  s=s.replace('\nrules:\n','\nrules:\n'+''.join('  - '+json.dumps(rule)+'\n' for rule in rules),1)
  SESSION.write_text(s);SESSION.chmod(0o600)
@@ -113,7 +121,9 @@ def watch():
   time.sleep(1)
  try:
   while gemini_pids() and enabled('proxy'):time.sleep(3)
- finally:restore(st)
+ finally:
+  with (BASE/'tun.lock').open('a') as lock:
+   fcntl.flock(lock,fcntl.LOCK_EX);restore(st)
 if __name__=='__main__':
  try:
   if sys.argv[1]=='ensure':

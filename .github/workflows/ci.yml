@@ -19,4 +19,6 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m compileall -q src
       - if: runner.os == 'macOS'
-        run: swiftc -O src/observer.swift -o /tmp/companion-observer
+        run: |
+          swiftc -O src/observer.swift -o /tmp/companion-observer
+          swiftc -O src/DesktopApp.swift -o /tmp/companion-desktop

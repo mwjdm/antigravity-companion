@@ -50,3 +50,22 @@ class Proxy(Case):
         with patch.object(p, 'CONFIG', source), patch.object(p, 'SESSION', session):
             with self.assertRaisesRegex(RuntimeError, '代理组不存在'):p.prepare()
         self.assertFalse(session.exists())
+    def test_fixed_nodes_are_independent_even_with_same_proxy_group(self):
+        value=runtime.config();value['app_proxy_nodes']={'chatgpt':'Node A','antigravity':'Node B'};runtime.save_config(value)
+        source=self.root/'config.yaml';session=self.root/'session.yaml';source.write_text(self.fixture())
+        with patch.object(p,'CONFIG',source),patch.object(p,'SESSION',session),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value={'proxies':{'Node A':{},'Node B':{}}}):p.prepare()
+        text=session.read_text();self.assertIn('PROCESS-NAME,ChatGPT,Node A',text);self.assertIn('PROCESS-NAME,Antigravity,Node B',text);self.assertIn('PROCESS-NAME,Gemini,PROXY',text)
+    def test_removed_fixed_node_is_not_silently_replaced(self):
+        value=runtime.config();value['app_proxy_nodes']={'chatgpt':'Gone'};runtime.save_config(value)
+        source=self.root/'config.yaml';session=self.root/'session.yaml';source.write_text(self.fixture())
+        with patch.object(p,'CONFIG',source),patch.object(p,'SESSION',session),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value={'proxies':{}}):
+            with self.assertRaisesRegex(RuntimeError,'指定节点已失效'):p.prepare()
+        self.assertFalse(session.exists())
+    def test_invalid_utf8_in_process_output_does_not_break_detection(self):
+        import subprocess,sys
+        original=subprocess.check_output
+        payload=b'9 /unrelated/\xff\xfe\n42 '+self.fixture_path().encode()+b'\n'
+        def output(args,**kwargs):
+            return original([sys.executable,'-c','import sys;sys.stdout.buffer.write('+repr(payload)+')'],**kwargs)
+        with patch.object(p.subprocess,'check_output',side_effect=output):self.assertEqual(p.gemini_pids(),[42])
+    def fixture_path(self):return p.APP_EXECUTABLES[-1]

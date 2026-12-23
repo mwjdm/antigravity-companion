@@ -48,6 +48,10 @@ def configure(args):
         item = getattr(args, arg, None)
         if item is not None:
             value['paths'][key] = str(Path(item).expanduser())
+    for app in ('chatgpt', 'antigravity', 'gemini'):
+        group = getattr(args, app + '_group', None)
+        if group is not None:
+            value.setdefault('app_proxy_groups', {})[app] = group
     identity = getattr(args, 'sign_identity', None)
     if identity is not None:
         import re
@@ -245,9 +249,11 @@ def main():
         sub = commands.add_parser(command)
         for flag in ('proxy-group', 'node', 'control-socket', 'clash-config', 'proxy-app', 'antigravity'):
             sub.add_argument('--' + flag)
+        for app in ('chatgpt', 'antigravity', 'gemini'):
+            sub.add_argument('--' + app + '-group', help='单独指定此应用的 Mihomo 代理组')
         sub.add_argument('--sign-identity', help='持久使用钥匙串中的代码签名证书 SHA1 指纹')
         if command == 'install':
-            sub.add_argument('--mode', choices=PROFILES)
+            sub.add_argument('--mode', choices=PROFILES, default='official-chinese')
             sub.add_argument('--migrate', action='store_true')
     mode = commands.add_parser('mode')
     mode.add_argument('name', choices=PROFILES)

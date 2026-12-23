@@ -22,6 +22,7 @@ DEFAULTS = {
     'python': sys.executable,
     'node': shutil.which('node') or '',
     'proxy_group': 'auto',
+    'app_proxy_groups': {},
     'control_socket': '',
 }
 PROFILES = {

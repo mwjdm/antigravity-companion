@@ -33,3 +33,20 @@ class Proxy(Case):
         with patch.object(p, 'STATE', state), patch.object(p, 'CONFIG', source), patch.object(p, 'core_socket', return_value='/sock'), patch.object(p, 'api') as api, patch.object(p, 'log'):
             p.restore(item); api.assert_not_called()
         self.assertEqual(source.read_text(), 'user changed')
+    def test_each_app_can_use_a_separate_existing_group(self):
+        value = runtime.config(); value['app_proxy_groups'] = {'chatgpt': 'GPT', 'antigravity': 'ANTI'}; runtime.save_config(value)
+        source = self.root / 'config.yaml'; session = self.root / 'session.yaml'
+        original = self.fixture().replace('rules:\n', '  - name: GPT\n  - name: ANTI\nrules:\n'); source.write_text(original)
+        with patch.object(p, 'CONFIG', source), patch.object(p, 'SESSION', session):p.prepare()
+        text = session.read_text()
+        self.assertIn('PROCESS-NAME,ChatGPT,GPT', text)
+        self.assertIn('PROCESS-NAME,ChatGPT Helper (Renderer),GPT', text)
+        self.assertIn('PROCESS-NAME,Antigravity,ANTI', text)
+        self.assertIn('PROCESS-NAME,Gemini,PROXY', text)
+        self.assertEqual(source.read_text(), original)
+    def test_missing_app_group_does_not_write_overlay(self):
+        value = runtime.config(); value['app_proxy_groups'] = {'chatgpt': 'missing'}; runtime.save_config(value)
+        source = self.root / 'config.yaml'; session = self.root / 'session.yaml'; source.write_text(self.fixture())
+        with patch.object(p, 'CONFIG', source), patch.object(p, 'SESSION', session):
+            with self.assertRaisesRegex(RuntimeError, '代理组不存在'):p.prepare()
+        self.assertFalse(session.exists())

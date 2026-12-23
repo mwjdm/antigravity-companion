@@ -20,6 +20,19 @@ def endpoint():
             result = subprocess.run(['/usr/bin/nc', '-G', '1', '-z', host[1], port[1]], capture_output=True, timeout=3)
             if result.returncode == 0:
                 return 'http://' + host[1] + ':' + port[1]
+    # The system-proxy switch may be off while the TUN core remains available.
+    try:
+        from proxy_session import core_socket, api
+        settings = api(core_socket())
+        for key in ('mixed-port', 'port'):
+            port = settings.get(key)
+            if not isinstance(port, int) or not 1 <= port <= 65535:
+                continue
+            result = subprocess.run(['/usr/bin/nc', '-G', '1', '-z', '127.0.0.1', str(port)], capture_output=True, timeout=3)
+            if result.returncode == 0:
+                return 'http://127.0.0.1:' + str(port)
+    except Exception:
+        pass
     return None
 
 

@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 import update_check as u
+from runtime import config, enabled
 ROOT=u.ROOT
 
 def proxy():
@@ -26,13 +27,24 @@ def status():
  except (OSError,ValueError):plugin=None
  try:logs=u.LOG.read_text().splitlines()[-24:]
  except OSError:logs=[]
- return dict(installed=u.version(),latest=best.get('version'),checked=best.get('checked_at'),pending=(ROOT/'prepared-update.json').exists(),plugin=plugin,reminder=u.load_state(),logs=logs)
+ from capsule import check_patch
+ try:patched=check_patch(u.APP)
+ except (OSError,KeyError,ValueError):patched=False
+ try:
+  from proxy_session import STATE, core_socket, api
+  connected=bool(api(core_socket()).get('tun',{}).get('enable')) and STATE.exists()
+ except Exception:connected=False
+ return dict(features=config()['features'], proxy_active=connected, capsule_ready=patched, groups=config().get('app_proxy_groups',{}), installed=u.version(),latest=best.get('version'),checked=best.get('checked_at'),pending=(ROOT/'prepared-update.json').exists(),plugin=plugin,reminder=u.load_state(),logs=logs)
 
 def main():
  action=sys.argv[1]
  if action=='status':print(json.dumps(status(),ensure_ascii=False));return
  allowed={'check','update_official','update_localized','resume','localize','capsule_update'}
  if action not in allowed:raise ValueError('未知操作')
+ if action != 'capsule_update' and not enabled('updates'):
+  raise RuntimeError('已使用官方更新；Companion 的软件更新和汉化功能已停用。')
+ if action == 'capsule_update' and not enabled('capsule_updates'):
+  raise RuntimeError('胶囊更新已停用。')
  with (ROOT/'update.lock').open('a') as lock:
   try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
   except BlockingIOError:raise RuntimeError('已有更新任务运行，请完成现有更新窗口后重试。')

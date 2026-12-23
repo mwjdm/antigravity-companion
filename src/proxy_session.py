@@ -14,7 +14,7 @@ def core_socket():
  if configured:
   if not pathlib.Path(configured).exists():raise RuntimeError('配置的 Mihomo Unix socket 不存在')
   return configured
- s=subprocess.check_output(['/bin/ps','-axo','comm=,args='],text=True)
+ s=subprocess.check_output(['/bin/ps','-axo','comm=,args='],text=True,errors='replace')
  for line in s.splitlines():
   if 'mihomo' in line.lower():
    m=re.search(r'-ext-ctl-unix\s+(\S+)',line)
@@ -24,15 +24,15 @@ def api(sock,patch=None,path=None,route='/configs'):
  args=['/usr/bin/curl','--unix-socket',sock,'--max-time','8','--fail-with-body','-sS','http://localhost'+route+('?force=true' if path else '')]
  data={'path':str(path)} if path else patch
  if data is not None:args+=['-X','PUT' if path else 'PATCH','-H','Content-Type: application/json','--data-binary',json.dumps(data)]
- p=subprocess.run(args,capture_output=True,text=True)
+ p=subprocess.run(args,capture_output=True,text=True,errors='replace')
  if p.returncode:raise RuntimeError('Clash API: '+(p.stderr or p.stdout)[:300])
  return json.loads(p.stdout) if p.stdout.strip() else {}
 def gemini_pids():
- s=subprocess.check_output(['/bin/ps','-axo','pid=,comm='],text=True)
+ s=subprocess.check_output(['/bin/ps','-axo','pid=,comm='],text=True,errors='replace')
  return [int(x.split(None,1)[0]) for x in s.splitlines() if any(x.strip().endswith(p) for p in APP_EXECUTABLES)]
 def watcher_alive(pid):
  try:
-  s=subprocess.check_output(['/bin/ps','-p',str(pid),'-o','args='],text=True,stderr=subprocess.DEVNULL)
+  s=subprocess.check_output(['/bin/ps','-p',str(pid),'-o','args='],text=True,errors='replace',stderr=subprocess.DEVNULL)
   return str(pathlib.Path(__file__))+' watch' in s
  except subprocess.CalledProcessError:return False
 def restore(st):
@@ -48,10 +48,11 @@ def restore(st):
  except Exception as e:log('Clash restore failed: '+str(e))
  finally:
   if STATE.exists() and json.loads(STATE.read_text()).get('id')==st.get('id'):STATE.unlink()
-def select_group(text):
+def select_group(text, app=None):
  groups=re.findall(r'(?m)^  - name:\s*(.+)$', text[text.find('\nproxy-groups:'):text.find('\nrules:')])
  groups=[g.strip().strip('\"\'') for g in groups]
- requested=config().get('proxy_group','auto')
+ settings=config()
+ requested=settings.get('app_proxy_groups',{}).get(app) or settings.get('proxy_group','auto')
  if requested!='auto':
   if requested not in groups:raise RuntimeError('代理组不存在：'+requested)
   return requested
@@ -74,9 +75,11 @@ def prepare():
  s=s[:start]+block+s[stop:]
  s,n=re.subn(r'(?m)^(tun:\n  enable:) (?:false|true)$',r'\1 true',s,count=1)
  if n!=1:raise RuntimeError('无法识别 Clash TUN 配置。')
- group=select_group(s)
- names=['ChatGPT','ChatGPT Helper','ChatGPT Helper (Renderer)','ChatGPT Helper (GPU)','Codex (Aperitif)','Codex (Aperitif Renderer)','Gemini','Antigravity','Antigravity Helper','Antigravity Helper (Renderer)','Antigravity Helper (GPU)']
- rules=['PROCESS-NAME,'+name+','+group for name in names]
+ families={
+  'chatgpt':['ChatGPT','ChatGPT Helper','ChatGPT Helper (Renderer)','ChatGPT Helper (GPU)','Codex (Aperitif)','Codex (Aperitif Renderer)'],
+  'gemini':['Gemini'],
+  'antigravity':['Antigravity','Antigravity Helper','Antigravity Helper (Renderer)','Antigravity Helper (GPU)']}
+ rules=['PROCESS-NAME,'+name+','+select_group(s,app) for app,names in families.items() for name in names]
  if '\nrules:\n' not in s:raise RuntimeError('无法识别 Clash rules 配置。')
  s=s.replace('\nrules:\n','\nrules:\n'+''.join('  - '+json.dumps(rule)+'\n' for rule in rules),1)
  SESSION.write_text(s);SESSION.chmod(0o600)

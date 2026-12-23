@@ -2,7 +2,7 @@
 
 # Antigravity Companion
 
-**一个图标打开 AI，把代理、更新和中文交给后台。**
+**一个图标打开 AI，三款应用自动代理，胶囊随手可用。**
 
 Antigravity · Gemini · ChatGPT · macOS
 
@@ -16,7 +16,7 @@ Antigravity · Gemini · ChatGPT · macOS
 
 不必先点一个代理启动器，再去找真正的软件。把 Antigravity、Gemini 和 ChatGPT 固定在 Dock，照常点击，Companion 会在启动时准备代理。运行中始终是原来的 App 图标。
 
-对 Antigravity，它还把官方软件更新、中文汉化和 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 胶囊串成一条顺手的流程：发现新版、准备适配包，等你跑完任务，再继续安装。
+默认只维护三款应用的自动代理，以及 Antigravity 的 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 胶囊。软件更新与中文交给官方，不再查询第三方汉化包。历史增强模式作为可选功能保留在下方。
 
 ## 它能做什么
 
@@ -26,13 +26,8 @@ Antigravity · Gemini · ChatGPT · macOS
 | **启动就准备代理** | 检测本机代理，必要时启动 Clash Party，并接入临时 TUN 会话。 |
 | **三款 AI，共用一套接管** | Antigravity、Gemini、ChatGPT 共享会话，全部退出后恢复原配置。 |
 | **网站正常访问，AI 继续在线** | 三款 AI 已接管后，可以关闭系统代理，让需要直连的网站按直连规则访问；AI 仍通过 TUN 保持连接。 |
-| **不错过官网已发布的新版** | 同时核对官方更新接口和官网下载页，选择较新的对应架构 App。 |
-| **中文跟着软件版本走** | 匹配时不联网查汉化；需要升级时，从固定来源查找对应版本。 |
-| **任务跑完再更新** | 下载、汉化、胶囊兼容处理都先准备好；可选择退出后自动更新。 |
-| **弹窗过了，安装包还在** | 待安装版本持久保存，下次继续，不重复下载。 |
 | **胶囊直接出现在对话框** | 在 Antigravity 主入口启用胶囊所需的本机随机调试端口，更新后重新应用。 |
 | **插件也能自动更新** | 从 agy-capsule 官方仓库检查并更新插件，保留设置。 |
-| **不把备份堆满硬盘** | 汉化缓存两版、旧软件一版、待安装软件一版，成功后清理旧文件。 |
 
 ### 实测体验：关掉系统代理，三个 AI 也能继续用
 
@@ -40,7 +35,7 @@ Antigravity · Gemini · ChatGPT · macOS
 
 这里关的是代理客户端的“系统代理”开关；客户端与代理核心继续运行，AI 的 TUN 接管仍然保留。具体网站是否直连，沿用你已有的分流规则。
 
-**更新与汉化只用于 Antigravity。Gemini 和 ChatGPT 只接入自动代理。**
+**三款应用都保留自动代理；胶囊只用于 Antigravity。默认关闭 Companion 软件更新和第三方汉化。**
 
 ## 安装
 
@@ -49,7 +44,7 @@ Antigravity · Gemini · ChatGPT · macOS
 ```sh
 git clone https://github.com/mwjdm/antigravity-companion.git
 cd antigravity-companion
-./companion install
+./companion install --mode official-chinese
 ```
 
 装好后，把真正的 **Antigravity / Gemini / ChatGPT** 固定在 Dock，正常点击即可。首次安装 agy-capsule 后，在 Antigravity 的 **Plugins** 面板中启用它；需要应用启动兼容补丁时，Companion 会先准备副本，再请你保存退出。
@@ -74,24 +69,30 @@ xcode-select --install
 
 ### 同一个 App 的可视化面板
 
-在 Antigravity 的应用菜单中选择 **更新与维护…**，或按 **⌘⌥U**。面板显示本机版本、官方版本、待安装状态和实时日志，可主动检查更新、先更新官方原版、补装汉化、继续安装或更新胶囊插件。手动操作不受提醒冷却限制。
+在 Antigravity 的应用菜单中选择 **代理与胶囊…**，或按 **⌘⌥U**，查看三款应用的代理会话、胶囊启动支持与插件版本，并手动更新胶囊。面板仍是 Antigravity 自己的窗口，不新增 Dock 图标。旧进程的菜单名称会在下次启动刷新。
 
-面板是 Antigravity 自己的窗口，不封装新 App，不新增 Dock 图标。首次接入或版本替换后，通过现有兼容补丁流程安装入口；保存退出后生效。
+### 各应用使用不同节点
+
+可以让 GPT、Antigravity 和 Gemini 分别使用已有的 Mihomo 代理组，再在代理客户端为各组选择不同节点：
+
+```sh
+./companion configure --chatgpt-group "GPT专用" --antigravity-group "Anti专用" --gemini-group "默认代理"
+```
+
+组名必须已经存在。配置后，正常退出三款应用并重新打开，新的会话即会使用新分流。未单独设置的应用沿用公共 `--proxy-group`；不自动替你选择或切换节点。Mihomo 需要使用规则模式，各组才能分别生效。
 
 ### 日常使用
 
 - **启动应用**：直接点 Dock 原图标。
-- **任务还没跑完**：更新准备好后选“退出后自动更新”，做完再按 `⌘Q`。
-- **晚点再装**：选“稍后处理”；已准备好的包会保留。
-- **继续上次更新**：运行 `./companion resume`。
-- **只看更新情况**：运行 `./companion check --only`。
+- **软件更新和中文**：使用 Antigravity 官方设置。
+- **胶囊插件**：后台维护，也可以在面板中手动更新。
 - **查看工作状态**：运行 `./companion doctor`。
 
 ## 官方中文来了，就把更新交还官方
 
 第三方汉化是当前的便利，不应成为将来的负担。这个项目从一开始就把代理、软件更新、汉化和胶囊分开。
 
-如果以后官方中文已经够用，执行一次：
+已有安装切换到精简模式，执行一次：
 
 ```sh
 ./companion mode official-chinese
@@ -105,7 +106,7 @@ xcode-select --install
 ./companion mode proxy-only
 ```
 
-以后想切回当前完整体验：
+仍需旧版第三方汉化与更新流程时，可选择历史增强模式：
 
 ```sh
 ./companion mode enhanced
@@ -119,7 +120,7 @@ xcode-select --install
 
 模式切换控制后续行为；已经注入应用的第三方汉化不会被强行移除。需要干净的官方中文界面时，退出后从官网下载原版 App 替换一次即可。详情见 [官方中文迁移](docs/official-chinese.md)。
 
-## 中文、软件和胶囊怎样配合
+## 历史增强模式：中文、软件和胶囊怎样配合
 
 - 软件与已安装汉化匹配：不查同版本词条更新。
 - 软件要升级：先找适配目标版本的汉化；源首页已更高版本时，继续找缓存或历史版本。
@@ -137,7 +138,7 @@ xcode-select --install
 - **启动事件**：一个用户级 LaunchAgent 通过 `NSWorkspace` 监听应用启动和退出，不轮询联网检查版本。它只在相关应用启动时执行工作。
 - **代理**：已有 Clash Party 的 Unix 控制接口负责临时 TUN 配置。保留节点选择；恢复时检查原配置摘要，避免覆盖你在会话期间的新修改。启动事件与首次联网可能存在短暂时间差，代理准备失败会显示提示。
 - **软件来源**：只读官方接口与官网下载页中的 Antigravity **App** 对应架构链接，不把 IDE、CLI 或其他平台版本混入比较。ZIP 核对官方 SHA512；DMG 只读挂载并检查原始 Google 签名，再进入增强流程。
-- **应用修改**：中文汉化和胶囊启动支持会修改 Antigravity 的 ASAR，并进行本地 ad-hoc 重签名，不再保留原包的 Google 签名。Gemini、ChatGPT 的应用文件不修改。
+- **应用修改**：中文汉化和胶囊启动支持会修改 Antigravity 的 ASAR，并进行本地重签名；配置固定代码签名证书后持续沿用该身份，不再保留原包的 Google 签名。Gemini、ChatGPT 的应用文件不修改。
 - **兼容性**：目前已实机验证 Apple Silicon macOS 与 Clash Party。Intel 的版本发现路径和配置已提供，尚未完成 Intel 实机安装验证。其他 Mihomo 客户端可以配置路径与 socket，仍需按其配置格式验证。
 - **调试端口**：胶囊只启用 `127.0.0.1` 随机 CDP 端口。关闭胶囊模块后不再添加补丁，现有补丁需用原版应用替换才能彻底去掉。
 - **数据范围**：仓库不包含应用安装包、汉化包、订阅、代理凭据、用户会话或运行日志。安装后的本机配置与状态位于 `~/Library/Application Support/Antigravity Companion/`。

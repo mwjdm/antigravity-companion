@@ -49,3 +49,8 @@ class Modes(Case):
         result = subprocess.run([sys.executable, '-c', 'import capsule, update_check; update_check.main()'], env=env,
                                 cwd=source, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
+    def test_proxy_endpoint_works_with_system_proxy_off(self):
+        import proxy_session
+        from subprocess import CompletedProcess
+        with patch.object(worker.subprocess, 'check_output', return_value='HTTPEnable : 0\n'), patch.object(proxy_session, 'core_socket', return_value='/sock'), patch.object(proxy_session, 'api', return_value={'mixed-port':7890}), patch.object(worker.subprocess, 'run', return_value=CompletedProcess([],0)):
+            self.assertEqual(worker.endpoint(), 'http://127.0.0.1:7890')

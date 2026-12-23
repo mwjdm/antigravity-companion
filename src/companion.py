@@ -160,7 +160,8 @@ def handoff_legacy_session():
         if not previous_file.is_file():
             raise RuntimeError('找不到旧会话配置；请先正常退出三款应用，再迁移。')
         os.kill(item['watcher'], signal.SIGTERM)
-        shutil.copy2(previous_file, ROOT / 'proxy-session.yaml')
+        from proxy_session import SESSION
+        shutil.copy2(previous_file, SESSION)
         target = ROOT / 'tun-session.json'
         target.write_text(json.dumps(item)); target.chmod(0o600)
         with (ROOT / 'observer.log').open('a') as output:

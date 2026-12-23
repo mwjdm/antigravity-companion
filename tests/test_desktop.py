@@ -49,3 +49,10 @@ class Desktop(Case):
         with patch.object(d,'CACHE',cache),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value=data):result=d.catalog()
         self.assertEqual(result['groups']['PROXY']['nodes'],['Node A'])
         text=cache.read_text();self.assertNotIn('private-server',text);self.assertNotIn('do-not-export',text)
+    def test_migrated_session_can_roll_back_before_new_file_exists(self):
+        state,source,overlay,item=self.session();overlay.unlink()
+        (self.root/'proxy-session.yaml').write_text('legacy overlay')
+        def prepare():overlay.write_text('new overlay')
+        with patch.object(d,'ROOT',self.root),patch.object(p,'STATE',state),patch.object(p,'CONFIG',source),patch.object(p,'SESSION',overlay),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'watcher_alive',return_value=True),patch.object(p,'prepare',side_effect=prepare),patch.object(p,'api',side_effect=[RuntimeError('rejected'),{}]):
+            with self.assertRaisesRegex(RuntimeError,'rejected'):d.apply_routes()
+        self.assertEqual(overlay.read_text(),'legacy overlay');self.assertEqual(json.loads(state.read_text()),item)

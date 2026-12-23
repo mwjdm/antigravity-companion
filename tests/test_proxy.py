@@ -69,3 +69,19 @@ class Proxy(Case):
             return original([sys.executable,'-c','import sys;sys.stdout.buffer.write('+repr(payload)+')'],**kwargs)
         with patch.object(p.subprocess,'check_output',side_effect=output):self.assertEqual(p.gemini_pids(),[42])
     def fixture_path(self):return p.APP_EXECUTABLES[-1]
+    def test_reload_file_stays_inside_mihomo_work_directory(self):
+        self.assertEqual(p.SESSION.parent,p.CONFIG.parent)
+    def test_emoji_node_is_written_as_yaml_compatible_unicode(self):
+        import json
+        node='🇨🇳 台湾 05 家宽'
+        value=runtime.config();value['app_proxy_nodes']={'chatgpt':node};runtime.save_config(value)
+        source=self.root/'config.yaml';session=self.root/'session.yaml';source.write_text(self.fixture())
+        with patch.object(p,'CONFIG',source),patch.object(p,'SESSION',session),patch.object(p,'core_socket',return_value='/sock'),patch.object(p,'api',return_value={'proxies':{node:{}}}):p.prepare()
+        text=session.read_text();self.assertIn(node,text);self.assertNotIn('\\ud83c',text)
+        rules=[json.loads(line.strip()[2:]) for line in text.splitlines() if line.strip().startswith('- "PROCESS-NAME,')]
+        self.assertIn('PROCESS-NAME,ChatGPT,'+node,rules)
+    def test_api_error_reports_json_reason_instead_of_generic_curl_error(self):
+        import subprocess
+        result=subprocess.CompletedProcess([],22,'{"message":"path not allowed"}','curl: HTTP 400')
+        with patch.object(p.subprocess,'run',return_value=result):
+            with self.assertRaisesRegex(RuntimeError,'path not allowed'):p.api('/sock',path=self.root/'config.yaml')

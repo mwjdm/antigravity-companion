@@ -97,7 +97,8 @@ def apply_routes():
             return
         if hashlib.sha256(proxy.CONFIG.read_bytes()).hexdigest() != item['config_hash']:
             raise RuntimeError('代理客户端的配置已变化。请正常退出三款 AI 后重开，再应用新设置。')
-        previous = proxy.SESSION.read_bytes()
+        previous_path=proxy.SESSION if proxy.SESSION.exists() else ROOT/'proxy-session.yaml'
+        previous = previous_path.read_bytes() if previous_path.exists() else proxy.CONFIG.read_bytes()
         try:
             proxy.prepare()
             proxy.api(sock, path=proxy.SESSION)

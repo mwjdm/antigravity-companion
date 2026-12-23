@@ -6,7 +6,8 @@ BASE=ROOT
 STATE=BASE/'tun-session.json'
 APP_EXECUTABLES=tuple(str(app_path(k)/'Contents/MacOS'/n) for k,n in [('gemini','Gemini'),('antigravity','Antigravity'),('chatgpt','ChatGPT')])
 CONFIG=pathlib.Path(config()['paths']['clash_config']).expanduser()
-SESSION=ROOT/'proxy-session.yaml'
+# Mihomo permits config reloads only within its existing work directory.
+SESSION=CONFIG.parent/'antigravity-companion-session.yaml'
 def log(s):
  with LOG.open('a') as f:f.write(f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {s}\n')
 def core_socket():
@@ -25,7 +26,10 @@ def api(sock,patch=None,path=None,route='/configs'):
  data={'path':str(path)} if path else patch
  if data is not None:args+=['-X','PUT' if path else 'PATCH','-H','Content-Type: application/json','--data-binary',json.dumps(data)]
  p=subprocess.run(args,capture_output=True,text=True,errors='replace')
- if p.returncode:raise RuntimeError('Clash API: '+(p.stderr or p.stdout)[:300])
+ if p.returncode:
+  try:reason=json.loads(p.stdout).get('message') or p.stdout
+  except (ValueError,AttributeError):reason=p.stdout or p.stderr
+  raise RuntimeError('Clash API: '+reason[:500])
  return json.loads(p.stdout) if p.stdout.strip() else {}
 def gemini_pids():
  s=subprocess.check_output(['/bin/ps','-axo','pid=,comm='],text=True,errors='replace')
@@ -89,7 +93,7 @@ def prepare():
   targets[app]=target
  rules=['PROCESS-NAME,'+name+','+targets[app] for app,names in families.items() for name in names]
  if '\nrules:\n' not in s:raise RuntimeError('无法识别 Clash rules 配置。')
- s=s.replace('\nrules:\n','\nrules:\n'+''.join('  - '+json.dumps(rule)+'\n' for rule in rules),1)
+ s=s.replace('\nrules:\n','\nrules:\n'+''.join('  - '+json.dumps(rule,ensure_ascii=False)+'\n' for rule in rules),1)
  SESSION.write_text(s);SESSION.chmod(0o600)
  return hashlib.sha256(raw).hexdigest()
 def ensure():
@@ -98,7 +102,8 @@ def ensure():
  if STATE.exists():
   st=json.loads(STATE.read_text())
   if watcher_alive(st['watcher']) and st['socket']==sock:
-   if not api(sock).get('tun',{}).get('enable'):api(sock,path=SESSION)
+   if not api(sock).get('tun',{}).get('enable'):
+    prepare();api(sock,path=SESSION)
    return
   restore(st)
  current=api(sock)
